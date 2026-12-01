@@ -511,8 +511,9 @@ bool GtkSalFrame::doKeyCallback( guint state,
     return bStopProcessingKey;
 }
 
-GtkSalFrame::GtkSalFrame( SalFrame* pParent, SalFrameStyleFlags nStyle )
-    : m_pHeaderBar(nullptr)
+GtkSalFrame::GtkSalFrame(vcl::Window* pWindow, SalFrame* pParent, SalFrameStyleFlags nStyle)
+    : SalFrame(pWindow)
+    , m_pHeaderBar(nullptr)
     , m_bGraphics(false)
     , m_nSetFocusSignalId(0)
 #if !GTK_CHECK_VERSION(4, 0, 0)
@@ -525,8 +526,9 @@ GtkSalFrame::GtkSalFrame( SalFrame* pParent, SalFrameStyleFlags nStyle )
     Init( pParent, nStyle );
 }
 
-GtkSalFrame::GtkSalFrame( SystemParentData* pSysData )
-    : m_pHeaderBar(nullptr)
+GtkSalFrame::GtkSalFrame(vcl::Window* pWindow, const SystemParentData& rSysData)
+    : SalFrame(pWindow)
+    , m_pHeaderBar(nullptr)
     , m_bGraphics(false)
     , m_nSetFocusSignalId(0)
 #if !GTK_CHECK_VERSION(4, 0, 0)
@@ -538,7 +540,7 @@ GtkSalFrame::GtkSalFrame( SystemParentData* pSysData )
     GtkSalData::ErrorTrapPush();
     m_bDefaultPos       = true;
     m_bDefaultSize      = true;
-    Init( pSysData );
+    Init(rSysData);
 }
 
 // AppMenu watch functions.
@@ -1814,20 +1816,20 @@ GdkNativeWindow GtkSalFrame::findTopLevelSystemWindow( GdkNativeWindow )
 }
 #endif
 
-void GtkSalFrame::Init( SystemParentData* pSysData )
+void GtkSalFrame::Init(const SystemParentData& rSysData)
 {
     m_pParent = nullptr;
 #if !GTK_CHECK_VERSION(4,0,0)
 #if defined(GDK_WINDOWING_X11) && USING_X11
-    m_aForeignParentWindow = pSysData->aWindow;
+    m_aForeignParentWindow = rSysData.aWindow;
     m_pForeignParent = nullptr;
-    m_aForeignTopLevelWindow = findTopLevelSystemWindow(pSysData->aWindow);
+    m_aForeignTopLevelWindow = findTopLevelSystemWindow(rSysData.aWindow);
     m_pForeignTopLevel = gdk_x11_window_foreign_new_for_display( getGdkDisplay(), m_aForeignTopLevelWindow );
     gdk_window_set_events( m_pForeignTopLevel, GDK_STRUCTURE_MASK );
 
-    if (pSysData->bXEmbedSupport)
+    if (rSysData.bXEmbedSupport)
     {
-        m_pWindow = gtk_plug_new_for_display( getGdkDisplay(), pSysData->aWindow );
+        m_pWindow = gtk_plug_new_for_display(getGdkDisplay(), rSysData.aWindow);
         gtk_widget_set_can_default(m_pWindow, true);
         gtk_widget_set_can_focus(m_pWindow, true);
         gtk_widget_set_sensitive(m_pWindow, true);
@@ -1845,7 +1847,7 @@ void GtkSalFrame::Init( SystemParentData* pSysData )
     m_pForeignParent = gdk_x11_window_foreign_new_for_display( getGdkDisplay(), m_aForeignParentWindow );
     gdk_window_set_events( m_pForeignParent, GDK_STRUCTURE_MASK );
 #else
-    (void)pSysData;
+    (void)rSysData;
 #endif
 
     //FIXME: Handling embedded windows, is going to be fun ...

@@ -289,16 +289,18 @@ GtkInstance::~GtkInstance()
     ResetLastSeenCairoFontOptions(nullptr);
 }
 
-SalFrame* GtkInstance::CreateFrame( SalFrame* pParent, SalFrameStyleFlags nStyle )
+SalFrame* GtkInstance::CreateFrame(vcl::Window* pWindow, SalFrame* pParent,
+                                   SalFrameStyleFlags nStyle)
 {
     EnsureInit();
-    return new GtkSalFrame( pParent, nStyle );
+    return new GtkSalFrame(pWindow, pParent, nStyle);
 }
 
-SalFrame* GtkInstance::CreateChildFrame( SystemParentData* pParentData, SalFrameStyleFlags )
+SalFrame* GtkInstance::CreateChildFrame(vcl::Window* pWindow, const SystemParentData& rParentData,
+                                        SalFrameStyleFlags)
 {
     EnsureInit();
-    return new GtkSalFrame( pParentData );
+    return new GtkSalFrame(pWindow, rParentData);
 }
 
 SalObject* GtkInstance::CreateObject(SalFrame* pParent, SystemWindowData* pWindowData)

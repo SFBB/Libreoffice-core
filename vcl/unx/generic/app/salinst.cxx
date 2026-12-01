@@ -173,18 +173,19 @@ bool X11SalInstance::DoYield(bool bWait, bool bHandleAllCurrentEvents)
     return mpXLib->Yield( bWait, bHandleAllCurrentEvents );
 }
 
-SalFrame *X11SalInstance::CreateFrame( SalFrame *pParent, SalFrameStyleFlags nSalFrameStyle )
+SalFrame* X11SalInstance::CreateFrame(vcl::Window* pWindow, SalFrame* pParent,
+                                      SalFrameStyleFlags nSalFrameStyle)
 {
-    SalFrame *pFrame = new X11SalFrame( pParent, nSalFrameStyle );
+    SalFrame* pFrame = new X11SalFrame(pWindow, pParent, nSalFrameStyle);
 
     return pFrame;
 }
 
-SalFrame* X11SalInstance::CreateChildFrame( SystemParentData* pParentData, SalFrameStyleFlags nStyle )
+SalFrame* X11SalInstance::CreateChildFrame(vcl::Window* pWindow,
+                                           const SystemParentData& rParentData,
+                                           SalFrameStyleFlags nStyle)
 {
-    SalFrame* pFrame = new X11SalFrame( nullptr, nStyle, pParentData );
-
-    return pFrame;
+    return new X11SalFrame(pWindow, nullptr, nStyle, &rParentData);
 }
 
 void X11SalInstance::DestroyFrame( SalFrame* pFrame )

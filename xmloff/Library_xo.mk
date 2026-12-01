@@ -215,6 +215,8 @@ $(eval $(call gb_Library_add_exception_objects,xo,\
     xmloff/source/script/XMLStarBasicContextFactory \
     xmloff/source/script/XMLStarBasicExportHandler \
     xmloff/source/script/xmlbasicscript \
+    xmloff/source/script/xmlpythonexport \
+    xmloff/source/script/xmlpythonscript \
     xmloff/source/script/xmlscripti \
     xmloff/source/style/AttributeContainerHandler \
     xmloff/source/style/DashStyle \
