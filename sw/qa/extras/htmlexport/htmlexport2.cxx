@@ -12,6 +12,8 @@
 #include <memory>
 
 #include <com/sun/star/document/XTypeDetection.hpp>
+#include <com/sun/star/linguistic2/XHyphenator.hpp>
+#include <com/sun/star/linguistic2/XSpellChecker1.hpp>
 #include <com/sun/star/table/TableBorder2.hpp>
 #include <com/sun/star/view/XSelectionSupplier.hpp>
 
@@ -22,6 +24,8 @@
 #include <vcl/graphicfilter.hxx>
 #include <vcl/dibtools.hxx>
 #include <editeng/brushitem.hxx>
+#include <editeng/unolingu.hxx>
+#include <i18nlangtag/languagetag.hxx>
 #include <test/commontesttools.hxx>
 
 #include <wrtsh.hxx>
@@ -1610,6 +1614,321 @@ CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_163873)
     assertXPath(pDoc, "/html/body/p[7]/span/h2", "style", u"display:inline;");
     assertXPath(pDoc, "/html/body/p[11]/span/h2", "style", u"display:inline;");
     assertXPath(pDoc, "/html/body/p[14]/span/h2", "style", u"display:inline;");
+}
+
+CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_174715)
+{
+    createSwDoc("tdf106733.fodt");
+    save(TestFilter::HTML_WRITER);
+
+    xmlDocUniquePtr pDoc = parseXml(maTempFile);
+    CPPUNIT_ASSERT(pDoc);
+
+    // Before the fix, automatic hyphenation wasn't exported
+
+    OUString aPath = getXPath(pDoc, "/html/body/p[1]", "style");
+    CPPUNIT_ASSERT(aPath.indexOf("hyphens: auto; hyphenate-limit-chars: 0 2 2; "
+                                 "hyphenate-limit-lines: no-limit; hyphenate-limit-last: none")
+                   != -1);
+    aPath = getXPath(pDoc, "/html/body/p[2]", "style");
+    CPPUNIT_ASSERT(aPath.indexOf("hyphens: auto; hyphenate-limit-chars: 0 2 2; "
+                                 "hyphenate-limit-lines: no-limit; hyphenate-limit-last: none")
+                   != -1);
+    aPath = getXPath(pDoc, "/html/body/p[3]", "style");
+    CPPUNIT_ASSERT(aPath.indexOf("hyphens: auto; hyphenate-limit-chars: 0 2 2; "
+                                 "hyphenate-limit-lines: no-limit; hyphenate-limit-last: none")
+                   != -1);
+
+    // headers: no attribute "style"
+    assertXPathNoAttribute(pDoc, "/html/body/h3[1]", "style");
+    assertXPathNoAttribute(pDoc, "/html/body/h3[2]", "style");
+    assertXPathNoAttribute(pDoc, "/html/body/h3[3]", "style");
+
+    // check disabled hyphenation in character style "strong"
+    OUString sStyle = getXPathContent(pDoc, "/html/head/style");
+    CPPUNIT_ASSERT(sStyle.indexOf("strong { hyphens: none") != -1);
+}
+
+CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_174717)
+{
+    createSwDoc("tdf174717.fodt");
+    save(TestFilter::HTML_WRITER);
+
+    htmlDocUniquePtr pHtmlDoc = parseHtml(maTempFile);
+    CPPUNIT_ASSERT(pHtmlDoc);
+
+    // enabled loext:compound-based results in manual hyphenation
+    // and automatic insertion of soft hyphens
+
+    OUString aPath = getXPath(pHtmlDoc, "/html/body/p[1]", "style");
+    CPPUNIT_ASSERT(
+        aPath.indexOf("hyphens: manual; hyphenate-limit-chars: 7 3 4; hyphenate-limit-lines: "
+                      "no-limit; hyphenate-limit-last: none")
+        != -1);
+
+    aPath = getXPath(pHtmlDoc, "/html/body/p[2]", "style");
+    CPPUNIT_ASSERT(
+        aPath.indexOf("hyphens: manual; hyphenate-limit-chars: 5 2 2; hyphenate-limit-lines: "
+                      "no-limit; hyphenate-limit-last: none;")
+        != -1);
+
+    aPath = getXPath(pHtmlDoc, "/html/body/p[3]", "style");
+    CPPUNIT_ASSERT(
+        aPath.indexOf("hyphens: manual; hyphenate-limit-chars: 5 2 2; hyphenate-limit-lines: "
+                      "no-limit; hyphenate-limit-last: none;")
+        != -1);
+
+    // headers and strong: no attribute "style"
+    assertXPathNoAttribute(pHtmlDoc, "/html/body/h3[1]", "style");
+    assertXPathNoAttribute(pHtmlDoc, "/html/body/h3[2]", "style");
+    assertXPathNoAttribute(pHtmlDoc, "/html/body/h3[3]", "style");
+    assertXPathNoAttribute(pHtmlDoc, "/html/body/p[3]/strong", "style");
+
+    // check disabled hyphenation in character style "strong"
+    OUString sStyle = getXPathContent(pHtmlDoc, "/html/head/style");
+    CPPUNIT_ASSERT(sStyle.indexOf("strong { hyphens: none") != -1);
+
+    // check hyphenator
+
+    uno::Reference<linguistic2::XHyphenator> xHyphenator = LinguMgr::GetHyphenator();
+    if (!xHyphenator->hasLocale(lang::Locale(u"en"_ustr, u"US"_ustr, OUString())))
+        return;
+
+    // check soft hyphens
+
+    // minimum word char: 7 (except, not ex-cept)
+    // minLead: 3 (celes-tial, not ce-les-tial)
+    // minTrail: 4 (Dif-ferent, atmos-phere, not Dif-fer-ent, at-mos-phere)
+    // hyphenate last paragraph word: atmos-phere
+    // hyphenate capitalized words: Dif-fe-rent, SUR-FACE
+    auto aContent = getXPathContent(pHtmlDoc, "/html/body/p[1]");
+    CPPUNIT_ASSERT_EQUAL(u"\nThe Earth is no Dif­ferent to any other celes­tial body out\n"
+                         "there in space. It merely moves along in space iner­tially. Even\n"
+                         "just one inch above the SUR­FACE of the Earth is space, except\n"
+                         "that it has an atmos­phere."_ustr,
+                         aContent);
+
+    // hyphenate last paragraph word: at-mos-phere
+    // hyphenate capitalized word: Dif-fe-rent
+    // do not hyphenate CAPS: SURFACE
+    // hyphenate word formatted with multiple text spans: ce-les-tial
+    aContent = getXPathContent(pHtmlDoc, "/html/body/p[2]");
+    CPPUNIT_ASSERT_EQUAL(u"\nThe Earth is no Dif­fer­ent to any other ce­les­tial\n"
+                         u"body out there in space. It merely moves along in space in­er­tially.\n"
+                         "Even just one inch above the SURFACE of the Earth is space,\n"
+                         "ex­cept that it has an\nat­mos­phere."_ustr,
+                         aContent);
+
+    // do not hyphenate the last word: atmosphere, not at-mos-phere
+    aContent = getXPathContent(pHtmlDoc, "/html/body/p[3]");
+    CPPUNIT_ASSERT_EQUAL(u"\nThe Earth is no Dif­fer­ent to any other ce­les­tial\n"
+                         "body out there in space. It merely moves along in space in­er­tially.\n"
+                         "Even just one inch above the sur­face of the Earth is space,\n"
+                         "ex­cept that it has an atmosphere."_ustr,
+                         aContent);
+
+    // check direct formatting with disabled hyphenation (SvxNoHyphen)
+    assertXPath(pHtmlDoc, "/html/body/p[2]/span", "style", u"hyphens: none;");
+    aContent = getXPathContent(pHtmlDoc, "/html/body/p[2]/span");
+    CPPUNIT_ASSERT_EQUAL(u"ex­cept"_ustr, aContent);
+
+    // check three spans on the same hyphenated word (in-er-tially)
+    assertXPath(pHtmlDoc, "/html/body/p[2]/u", 3);
+}
+
+CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_174717_compoundmin)
+{
+    createSwDoc("tdf174717_compoundmin.fodt");
+    save(TestFilter::HTML_WRITER);
+
+    htmlDocUniquePtr pHtmlDoc = parseHtml(maTempFile);
+    CPPUNIT_ASSERT(pHtmlDoc);
+
+    // enabled loext:compound-based results in manual hyphenation
+    // and automatic insertion of soft hyphens
+
+    OUString aPath = getXPath(pHtmlDoc, "/html/body/p[1]", "style");
+    CPPUNIT_ASSERT(
+        aPath.indexOf("hyphens: manual; hyphenate-limit-chars: 5 2 2; hyphenate-limit-lines: "
+                      "3; hyphenate-limit-last: column")
+        != -1);
+
+    // check hyphenator
+
+    uno::Reference<linguistic2::XHyphenator> xHyphenator = LinguMgr::GetHyphenator();
+    if (!xHyphenator->hasLocale(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString())))
+        return;
+
+    // compound-based hyphenation needs Hunspell morphological analysis
+
+    uno::Reference<linguistic2::XSpellChecker1> xSpell = LinguMgr::GetSpellChecker();
+    LanguageType eLang
+        = LanguageTag::convertToLanguageType(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString()));
+    if (!xSpell.is() || !xSpell->hasLanguage(static_cast<sal_uInt16>(eLang)))
+        return;
+
+    // check soft hyphens
+
+    // check compound-remain and compound-push hyphenation
+    OUString sStyle = getXPathContent(pHtmlDoc, "/html/body/p");
+    sal_Int32 nPos = std::max<sal_Int32>(sStyle.indexOf("und Skla"), 0);
+    sal_Int32 nPos2 = std::max<sal_Int32>(sStyle.copy(nPos + 8).indexOf("l"), 1);
+    CPPUNIT_ASSERT_EQUAL(u"und Sklaven­handel"_ustr, sStyle.copy(nPos, nPos2 + 9));
+
+    // and all the other hyphenations
+    auto aContent = getXPathContent(pHtmlDoc, "/html/body/p[1]");
+    CPPUNIT_ASSERT_EQUAL(u"\nAr­ti­kel 4 Nie­mand\n"
+                         "darf in Skla­ve­rei oder Leib­ei­gen­schaft\n"
+                         "ge­hal­ten wer­den; Skla­ve­rei und Sklaven­handel\n"
+                         "sind in al­len ihren For­men ver­bo­ten. Ar­ti­kel\n"
+                         "5 Nie­mand darf der Fol­ter oder grau­sa­mer,\n"
+                         "un­mensch­li­cher oder er­nied­ri­gen­der\n"
+                         "Be­hand­lung oder Stra­fe un­ter­wor­fen\n"
+                         "wer­den."_ustr,
+                         aContent);
+}
+
+CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_174718)
+{
+    createSwDoc("tdf174718.fodt");
+    save(TestFilter::HTML_WRITER);
+
+    htmlDocUniquePtr pHtmlDoc = parseHtml(maTempFile);
+    CPPUNIT_ASSERT(pHtmlDoc);
+
+    // enabled loext:compound-based results in manual hyphenation
+    // and automatic insertion of soft hyphens
+
+    OUString aPath = getXPath(pHtmlDoc, "/html/body/p[1]", "style");
+    CPPUNIT_ASSERT(aPath.indexOf("hyphens: manual") != -1);
+
+    // check hyphenator
+
+    uno::Reference<linguistic2::XHyphenator> xHyphenator = LinguMgr::GetHyphenator();
+    if (!xHyphenator->hasLocale(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString())))
+        return;
+
+    // compound-based hyphenation needs Hunspell morphological analysis
+
+    uno::Reference<linguistic2::XSpellChecker1> xSpell = LinguMgr::GetSpellChecker();
+    LanguageType eLang
+        = LanguageTag::convertToLanguageType(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString()));
+    if (!xSpell.is() || !xSpell->hasLanguage(static_cast<sal_uInt16>(eLang)))
+        return;
+
+    // check compound-based hyphenation
+
+    auto aContent = getXPathContent(pHtmlDoc, "/html/body/p[1]");
+    CPPUNIT_ASSERT_EQUAL(u"\nArtikel 4 Niemand darf in\n"
+                         "Sklaverei oder Leibeigenschaft gehalten werden; Sklaverei und\n"
+                         "Sklaven­handel sind in allen ihren Formen verboten. Artikel 5\n"
+                         "Niemand darf der Folter oder grausamer, unmenschlicher oder\n"
+                         "erniedrigender Behandlung oder Strafe unterworfen werden."_ustr,
+                         aContent);
+}
+
+CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_174717_compoundmin_remain)
+{
+    createSwDoc("tdf174717_compoundmin_remain.fodt");
+    save(TestFilter::HTML_WRITER);
+
+    htmlDocUniquePtr pHtmlDoc = parseHtml(maTempFile);
+    CPPUNIT_ASSERT(pHtmlDoc);
+
+    // enabled loext:compound-based results in manual hyphenation
+    // and automatic insertion of soft hyphens
+
+    OUString aPath = getXPath(pHtmlDoc, "/html/body/p[1]", "style");
+    CPPUNIT_ASSERT(
+        aPath.indexOf("hyphens: manual; hyphenate-limit-chars: 5 2 2; hyphenate-limit-lines: "
+                      "3; hyphenate-limit-last: column")
+        != -1);
+
+    // check hyphenator
+
+    uno::Reference<linguistic2::XHyphenator> xHyphenator = LinguMgr::GetHyphenator();
+    if (!xHyphenator->hasLocale(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString())))
+        return;
+
+    // compound-based hyphenation needs Hunspell morphological analysis
+
+    uno::Reference<linguistic2::XSpellChecker1> xSpell = LinguMgr::GetSpellChecker();
+    LanguageType eLang
+        = LanguageTag::convertToLanguageType(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString()));
+    if (!xSpell.is() || !xSpell->hasLanguage(static_cast<sal_uInt16>(eLang)))
+        return;
+
+    // check soft hyphens
+
+    // check compound-remain and compound-push hyphenation
+    OUString sStyle = getXPathContent(pHtmlDoc, "/html/body/p");
+    sal_Int32 nPos = std::max<sal_Int32>(sStyle.indexOf("und Skla"), 0);
+    sal_Int32 nPos2 = std::max<sal_Int32>(sStyle.copy(nPos + 8).indexOf("l"), 1);
+    CPPUNIT_ASSERT_EQUAL(u"und Skla­ven­handel"_ustr, sStyle.copy(nPos, nPos2 + 9));
+
+    // and all the other hyphenations
+    auto aContent = getXPathContent(pHtmlDoc, "/html/body/p[1]");
+    CPPUNIT_ASSERT_EQUAL(u"\nAr­ti­kel 4 Nie­mand\n"
+                         "darf in Skla­ve­rei oder Leib­ei­gen­schaft\n"
+                         "ge­hal­ten wer­den; Skla­ve­rei und Skla­ven­handel\n"
+                         "sind in al­len ihren For­men ver­bo­ten. Ar­ti­kel\n"
+                         "5 Nie­mand darf der Fol­ter oder grau­sa­mer,\n"
+                         "un­mensch­li­cher oder er­nied­ri­gen­der\n"
+                         "Be­hand­lung oder Stra­fe un­ter­wor­fen\n"
+                         "wer­den."_ustr,
+                         aContent);
+}
+
+CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testHTML_174717_compoundmin_push)
+{
+    createSwDoc("tdf174717_compoundmin_push.fodt");
+    save(TestFilter::HTML_WRITER);
+
+    htmlDocUniquePtr pHtmlDoc = parseHtml(maTempFile);
+    CPPUNIT_ASSERT(pHtmlDoc);
+
+    // enabled loext:compound-based results in manual hyphenation
+    // and automatic insertion of soft hyphens
+
+    OUString aPath = getXPath(pHtmlDoc, "/html/body/p[1]", "style");
+    CPPUNIT_ASSERT(
+        aPath.indexOf("hyphens: manual; hyphenate-limit-chars: 5 2 2; hyphenate-limit-lines: "
+                      "3; hyphenate-limit-last: column")
+        != -1);
+
+    // check hyphenator
+
+    uno::Reference<linguistic2::XHyphenator> xHyphenator = LinguMgr::GetHyphenator();
+    if (!xHyphenator->hasLocale(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString())))
+        return;
+
+    // compound-based hyphenation needs Hunspell morphological analysis
+
+    uno::Reference<linguistic2::XSpellChecker1> xSpell = LinguMgr::GetSpellChecker();
+    LanguageType eLang
+        = LanguageTag::convertToLanguageType(lang::Locale(u"de"_ustr, u"DE"_ustr, OUString()));
+    if (!xSpell.is() || !xSpell->hasLanguage(static_cast<sal_uInt16>(eLang)))
+        return;
+
+    // check soft hyphens
+
+    // check compound-remain and compound-push hyphenation
+    OUString sStyle = getXPathContent(pHtmlDoc, "/html/body/p");
+    sal_Int32 nPos = std::max<sal_Int32>(sStyle.indexOf("und Skla"), 0);
+    sal_Int32 nPos2 = std::max<sal_Int32>(sStyle.copy(nPos + 8).indexOf("l"), 1);
+    CPPUNIT_ASSERT_EQUAL(u"und Sklaven­han­del"_ustr, sStyle.copy(nPos, nPos2 + 9));
+
+    // and all the other hyphenations
+    auto aContent = getXPathContent(pHtmlDoc, "/html/body/p[1]");
+    CPPUNIT_ASSERT_EQUAL(u"\nAr­ti­kel 4 Nie­mand\n"
+                         "darf in Skla­ve­rei oder Leib­ei­gen­schaft\n"
+                         "ge­hal­ten wer­den; Skla­ve­rei und Sklaven­han­del\n"
+                         "sind in al­len ihren For­men ver­bo­ten. Ar­ti­kel\n"
+                         "5 Nie­mand darf der Fol­ter oder grau­sa­mer,\n"
+                         "un­mensch­li­cher oder er­nied­ri­gen­der\n"
+                         "Be­hand­lung oder Stra­fe un­ter­wor­fen\n"
+                         "wer­den."_ustr,
+                         aContent);
 }
 
 CPPUNIT_TEST_FIXTURE(SwHtmlDomExportTest, testReqifNoTargetInA)
