@@ -531,44 +531,44 @@ sal_Int64 SAL_CALL VCLXAccessibleToolBox::getAccessibleChildCount(  )
 
 Reference< XAccessible > SAL_CALL VCLXAccessibleToolBox::getAccessibleChild( sal_Int64 i )
 {
+    return GetItemAccessible(i);
+}
+
+rtl::Reference<VCLXAccessibleToolBoxItem> VCLXAccessibleToolBox::GetItemAccessible(sal_Int64 i)
+{
     comphelper::OExternalLockGuard aGuard( this );
 
     VclPtr< ToolBox > pToolBox = GetAs< ToolBox >();
     if ( (!pToolBox) || i < 0 || o3tl::make_unsigned(i) >= pToolBox->GetItemCount() )
         throw IndexOutOfBoundsException();
 
-    rtl::Reference< VCLXAccessibleToolBoxItem > xChild;
     // search for the child
     ToolBoxItemsMap::iterator aIter = m_aAccessibleChildren.find(i);
-    if ( m_aAccessibleChildren.end() == aIter )
+    if (aIter != m_aAccessibleChildren.end())
+        return aIter->second;
+
+    ToolBoxItemId nItemId = pToolBox->GetItemId(i);
+    ToolBoxItemId nHighlightItemId = pToolBox->GetHighlightItemId();
+    vcl::Window* pItemWindow = pToolBox->GetItemWindow(nItemId);
+    // not found -> create a new child
+    rtl::Reference<VCLXAccessibleToolBoxItem> xChild = new VCLXAccessibleToolBoxItem(pToolBox, i);
+    if (pItemWindow)
     {
-        ToolBoxItemId nItemId = pToolBox->GetItemId( i );
-        ToolBoxItemId nHighlightItemId = pToolBox->GetHighlightItemId();
-        vcl::Window* pItemWindow = pToolBox->GetItemWindow( nItemId );
-        // not found -> create a new child
-        xChild = new VCLXAccessibleToolBoxItem( pToolBox, i );
-        if ( pItemWindow )
+        rtl::Reference<comphelper::OAccessible> pInnerAcc = pItemWindow->GetAccessible();
+        if (pInnerAcc.is()) // else child is being disposed - avoid crashing
         {
-            rtl::Reference<comphelper::OAccessible> pInnerAcc = pItemWindow->GetAccessible();
-            if (pInnerAcc.is()) // else child is being disposed - avoid crashing
-            {
-                pItemWindow->SetAccessibleParent(xChild);
-                xChild->SetChild(pInnerAcc);
-            }
+            pItemWindow->SetAccessibleParent(xChild);
+            xChild->SetChild(pInnerAcc);
         }
-        if ( nHighlightItemId > ToolBoxItemId(0) && nItemId == nHighlightItemId )
-            xChild->SetFocus( true );
-        if ( pToolBox->IsItemChecked( nItemId ) )
-            xChild->SetChecked( true );
-        if ( pToolBox->GetItemState( nItemId ) == TRISTATE_INDET )
-            xChild->SetIndeterminate( true );
-        m_aAccessibleChildren.emplace( i, xChild );
     }
-    else
-    {
-        // found it
-        xChild = aIter->second;
-    }
+    if (nHighlightItemId > ToolBoxItemId(0) && nItemId == nHighlightItemId)
+        xChild->SetFocus(true);
+    if (pToolBox->IsItemChecked(nItemId))
+        xChild->SetChecked(true);
+    if (pToolBox->GetItemState(nItemId) == TRISTATE_INDET)
+        xChild->SetIndeterminate(true);
+    m_aAccessibleChildren.emplace(i, xChild);
+
     return xChild;
 }
 
@@ -589,23 +589,24 @@ Reference< XAccessible > SAL_CALL VCLXAccessibleToolBox::getAccessibleAtPoint( c
     return xAccessible;
 }
 
-Reference< XAccessible > VCLXAccessibleToolBox::GetItemWindowAccessible( const VclWindowEvent& rVclWindowEvent )
+rtl::Reference<VCLXAccessibleToolBoxItem>
+VCLXAccessibleToolBox::GetItemWindowAccessible(const VclWindowEvent& rVclWindowEvent)
 {
-    Reference< XAccessible > xReturn;
+    rtl::Reference<VCLXAccessibleToolBoxItem> pReturn;
     vcl::Window* pChildWindow = static_cast<vcl::Window *>(rVclWindowEvent.GetData());
     VclPtr< ToolBox > pToolBox = GetAs< ToolBox >();
     if ( pChildWindow && pToolBox )
     {
         ToolBox::ImplToolItems::size_type nCount = pToolBox->GetItemCount();
-        for (ToolBox::ImplToolItems::size_type i = 0 ; i < nCount && !xReturn.is() ; ++i)
+        for (ToolBox::ImplToolItems::size_type i = 0; i < nCount && !pReturn.is(); ++i)
         {
             ToolBoxItemId nItemId = pToolBox->GetItemId( i );
             vcl::Window* pItemWindow = pToolBox->GetItemWindow( nItemId );
             if ( pItemWindow == pChildWindow )
-                xReturn = getAccessibleChild(i);
+                pReturn = GetItemAccessible(i);
         }
     }
-    return xReturn;
+    return pReturn;
 }
 
 Reference< XAccessible > VCLXAccessibleToolBox::GetChildAccessible( const VclWindowEvent& rVclWindowEvent )
