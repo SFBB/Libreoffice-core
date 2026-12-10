@@ -172,11 +172,11 @@ OUString lcl_GetRedlines(SwDoc* pDoc)
 {
     OUString aRet;
     const SwRedlineTable& rTable = pDoc->getIDocumentRedlineAccess().GetRedlineTable();
-    for (SwRedlineTable::size_type i = 0; i < rTable.size(); ++i)
+    for (const auto& rRedline : rTable)
     {
         if (!aRet.isEmpty())
             aRet += " ";
-        aRet += SwRedlineTypeToOUString(rTable[i]->GetType()) + ":" + rTable[i]->GetText();
+        aRet += SwRedlineTypeToOUString(rRedline->GetType()) + ":" + rRedline->GetText();
     }
     return aRet;
 }
@@ -353,7 +353,8 @@ CPPUNIT_TEST_FIXTURE(SwCoreUndoTest, testCropImageSingleUndo)
     uno::Any aImage = pTextDoc->getGraphicObjects()->getByName(u"Image1"_ustr);
     uno::Reference<css::beans::XPropertySet> xImage(aImage, uno::UNO_QUERY_THROW);
 
-    auto getCrop = [&xImage] {
+    auto getCrop = [&xImage]
+    {
         css::text::GraphicCrop aCrop;
         xImage->getPropertyValue(u"GraphicCrop"_ustr) >>= aCrop;
         return aCrop;

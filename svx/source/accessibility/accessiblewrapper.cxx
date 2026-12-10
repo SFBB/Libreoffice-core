@@ -225,28 +225,7 @@ void SAL_CALL OWrappedAccessibleChildrenManager::disposing( const EventObject& _
     AccessibleMap::iterator aDisposedPos = m_aChildrenMap.find( xSource );
 #if OSL_DEBUG_LEVEL > 0
     if ( m_aChildrenMap.end() == aDisposedPos )
-    {
         OSL_FAIL( "OWrappedAccessibleChildrenManager::disposing: where did this come from?" );
-        // helper for diagnostics
-        Reference< XAccessible > xOwningAccessible( m_aOwningAccessible );
-        Reference< XAccessibleContext > xContext;
-        try
-        {
-            if ( xOwningAccessible.is() )
-                xContext = xOwningAccessible->getAccessibleContext();
-            if ( xContext.is() )
-            {
-                //TODO: do something
-                //OUString sName = xContext->getAccessibleName();
-                //OUString sDescription = xContext->getAccessibleDescription();
-                //sal_Int32 nPlaceYourBreakpointHere = 0;
-            }
-        }
-        catch( const Exception& /*e*/ )
-        {
-            // silent this, it's only diagnostics which failed
-        }
-    }
 #endif
     if ( m_aChildrenMap.end() != aDisposedPos )
     {
@@ -313,63 +292,24 @@ Reference< XAccessibleContext > SAL_CALL OAccessibleWrapper::getAccessibleContex
     return xContext;
 }
 
-OAccessibleContextWrapperHelper::OAccessibleContextWrapperHelper(
-            const Reference< XComponentContext >& _rxContext,
-            ::cppu::OBroadcastHelper& _rBHelper,
-            const Reference< XAccessibleContext >& _rxInnerAccessibleContext,
-            const Reference< XAccessible >& _rxOwningAccessible,
-            const Reference< XAccessible >& _rxParentAccessible )
-    :OComponentProxyAggregationHelper( _rxContext, _rBHelper )
-    ,m_xInnerContext( _rxInnerAccessibleContext )
-    ,m_xOwningAccessible( _rxOwningAccessible )
-    ,m_xParentAccessible( _rxParentAccessible )
-    // initialize the mapper for our children
-    ,m_xChildMapper( new OWrappedAccessibleChildrenManager( getComponentContext() ) )
-{
-    // determine if we're allowed to cache children
-    sal_Int64 aStates = m_xInnerContext->getAccessibleStateSet( );
-    m_xChildMapper->setTransientChildren( aStates & AccessibleStateType::MANAGES_DESCENDANTS );
-
-    m_xChildMapper->setOwningAccessible( m_xOwningAccessible );
-}
-
-
-void OAccessibleContextWrapperHelper::aggregateProxy( oslInterlockedCount& _rRefCount, ::cppu::OWeakObject& _rDelegator )
+void OAccessibleContextWrapper::aggregateProxy()
 {
     Reference< XComponent > xInnerComponent( m_xInnerContext, UNO_QUERY );
     OSL_ENSURE( xInnerComponent.is(), "OComponentProxyAggregation::aggregateProxy: accessible is no XComponent!" );
     if ( xInnerComponent.is() )
-        componentAggregateProxyFor( xInnerComponent, _rRefCount, _rDelegator );
+        componentAggregateProxyFor(xInnerComponent, m_refCount, *this);
 
     // add as event listener to the inner context, because we want to multiplex the AccessibleEvents
-    osl_atomic_increment( &_rRefCount );
+    osl_atomic_increment(&m_refCount);
     {
         Reference< XAccessibleEventBroadcaster > xBroadcaster( m_xInner, UNO_QUERY );
         if ( xBroadcaster.is() )
             xBroadcaster->addAccessibleEventListener( this );
     }
-    osl_atomic_decrement( &_rRefCount );
+    osl_atomic_decrement(&m_refCount);
 }
 
-
-OAccessibleContextWrapperHelper::~OAccessibleContextWrapperHelper( )
-{
-    OSL_ENSURE( m_rBHelper.bDisposed, "OAccessibleContextWrapperHelper::~OAccessibleContextWrapperHelper: you should ensure (in your dtor) that the object is disposed!" );
-}
-
-
-Any SAL_CALL OAccessibleContextWrapperHelper::queryInterface( const Type& _rType )
-{
-    Any aReturn = OComponentProxyAggregationHelper::queryInterface( _rType );
-    if ( !aReturn.hasValue() )
-        aReturn = OAccessibleContextWrapperHelper_Base::queryInterface( _rType );
-    return aReturn;
-}
-
-
-IMPLEMENT_FORWARD_XTYPEPROVIDER2( OAccessibleContextWrapperHelper, OComponentProxyAggregationHelper, OAccessibleContextWrapperHelper_Base )
-
-void SAL_CALL OAccessibleContextWrapperHelper::notifyEvent( const AccessibleEventObject& _rEvent )
+void SAL_CALL OAccessibleContextWrapper::notifyEvent(const AccessibleEventObject& _rEvent)
 {
 #if OSL_DEBUG_LEVEL > 0
     if ( AccessibleEventId::STATE_CHANGED == _rEvent.EventId )
@@ -380,7 +320,7 @@ void SAL_CALL OAccessibleContextWrapperHelper::notifyEvent( const AccessibleEven
             bChildTransienceChanged = bChildTransienceChanged || AccessibleStateType::MANAGES_DESCENDANTS == nChangeState;
         if ( _rEvent.NewValue >>= nChangeState )
             bChildTransienceChanged = bChildTransienceChanged || AccessibleStateType::MANAGES_DESCENDANTS == nChangeState;
-        OSL_ENSURE( !bChildTransienceChanged, "OAccessibleContextWrapperHelper::notifyEvent: MANAGES_DESCENDANTS is not expected to change during runtime!" );
+        OSL_ENSURE( !bChildTransienceChanged, "OAccessibleContextWrapper::notifyEvent: MANAGES_DESCENDANTS is not expected to change during runtime!" );
             // if this asserts, then we would need to update our m_bTransientChildren flag here,
             // as well as (potentially) our child cache
     }
@@ -406,8 +346,7 @@ void SAL_CALL OAccessibleContextWrapperHelper::notifyEvent( const AccessibleEven
     notifyTranslatedEvent( aTranslatedEvent );
 }
 
-
-void SAL_CALL OAccessibleContextWrapperHelper::dispose()
+void SAL_CALL OAccessibleContextWrapper::dispose()
 {
     ::osl::MutexGuard aGuard( m_rBHelper.rMutex );
 
@@ -424,32 +363,50 @@ void SAL_CALL OAccessibleContextWrapperHelper::dispose()
     OComponentProxyAggregationHelper::dispose();
 }
 
+IMPLEMENT_FORWARD_REFCOUNT(OAccessibleContextWrapper, OAccessibleContextWrapper_CBase)
 
-void SAL_CALL OAccessibleContextWrapperHelper::disposing( const EventObject& _rEvent )
+css::uno::Any SAL_CALL OAccessibleContextWrapper::queryInterface(const css::uno::Type& _rType)
 {
-    // simply disambiguate this
-    OComponentProxyAggregationHelper::disposing( _rEvent );
+    css::uno::Any aReturn = OAccessibleContextWrapper_CBase::queryInterface(_rType);
+    if (!aReturn.hasValue())
+    {
+        aReturn = OComponentProxyAggregationHelper::queryInterface(_rType);
+    }
+    return aReturn;
 }
 
-IMPLEMENT_FORWARD_XINTERFACE2( OAccessibleContextWrapper, OAccessibleContextWrapper_CBase, OAccessibleContextWrapperHelper )
-
-
-IMPLEMENT_FORWARD_XTYPEPROVIDER2( OAccessibleContextWrapper, OAccessibleContextWrapper_CBase, OAccessibleContextWrapperHelper )
-
+css::uno::Sequence<css::uno::Type> SAL_CALL OAccessibleContextWrapper::getTypes()
+{
+    return ::comphelper::concatSequences(OAccessibleContextWrapper_CBase::getTypes(),
+                                         OComponentProxyAggregationHelper::getTypes());
+}
 
 OAccessibleContextWrapper::OAccessibleContextWrapper( const Reference< XComponentContext >& _rxContext,
         const Reference< XAccessibleContext >& _rxInnerAccessibleContext, const Reference< XAccessible >& _rxOwningAccessible,
         const Reference< XAccessible >& _rxParentAccessible )
     :OAccessibleContextWrapper_CBase( m_aMutex )
-    ,OAccessibleContextWrapperHelper( _rxContext, rBHelper, _rxInnerAccessibleContext, _rxOwningAccessible, _rxParentAccessible )
-    ,m_nNotifierClient( 0 )
+    , OComponentProxyAggregationHelper( _rxContext, rBHelper )
+    ,m_xInnerContext( _rxInnerAccessibleContext )
+    ,m_xOwningAccessible( _rxOwningAccessible )
+    ,m_xParentAccessible( _rxParentAccessible )
+    // initialize the mapper for our children
+    , m_xChildMapper(new OWrappedAccessibleChildrenManager(getComponentContext()))
+    , m_nNotifierClient(0)
 {
-    aggregateProxy( m_refCount, *this );
+    // determine if we're allowed to cache children
+    sal_Int64 aStates = m_xInnerContext->getAccessibleStateSet();
+    m_xChildMapper->setTransientChildren(aStates & AccessibleStateType::MANAGES_DESCENDANTS);
+
+    m_xChildMapper->setOwningAccessible(m_xOwningAccessible);
+
+    aggregateProxy();
 }
 
 
 OAccessibleContextWrapper::~OAccessibleContextWrapper()
 {
+    OSL_ENSURE(m_rBHelper.bDisposed, "OAccessibleContextWrapper::~OAccessibleContextWrapper: you "
+                                     "should ensure (in your dtor) that the object is disposed!");
 }
 
 
@@ -565,11 +522,15 @@ void OAccessibleContextWrapper::implDisposing(const css::lang::EventObject* pEve
     }
     // --- </mutex lock> -----------------------------------------
 
-    // let the base class do
     if (pEvent)
-        OAccessibleContextWrapperHelper::disposing(*pEvent);
+    {
+        // simply disambiguate this
+        OComponentProxyAggregationHelper::disposing(*pEvent);
+    }
     else
-        OAccessibleContextWrapperHelper::dispose();
+    {
+        dispose();
+    }
 
     // notify the disposal
     if ( nClientId )

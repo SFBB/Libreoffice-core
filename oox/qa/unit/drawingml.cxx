@@ -111,7 +111,8 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testUnderlineFillOverridesInheritedFollow
     uno::Reference<container::XEnumerationAccess> xShape(xDrawPage->getByIndex(0), uno::UNO_QUERY);
     uno::Reference<container::XEnumeration> xParagraphs = xShape->createEnumeration();
     uno::Reference<container::XEnumerationAccess> xParagraph;
-    auto getUnderlineColor = [&xParagraph]() {
+    auto getUnderlineColor = [&xParagraph]()
+    {
         uno::Reference<beans::XPropertySet> xRun(xParagraph->createEnumeration()->nextElement(),
                                                  uno::UNO_QUERY);
         Color aColor;
@@ -330,7 +331,8 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testTdf146534_CameraRotationRevolutionNon
 
 CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testTableShadow)
 {
-    auto verify = [](const uno::Reference<lang::XComponent>& xComponent) {
+    auto verify = [](const uno::Reference<lang::XComponent>& xComponent)
+    {
         uno::Reference<drawing::XDrawPagesSupplier> xDrawPagesSupplier(xComponent, uno::UNO_QUERY);
         uno::Reference<drawing::XDrawPage> xDrawPage(
             xDrawPagesSupplier->getDrawPages()->getByIndex(0), uno::UNO_QUERY);
@@ -963,7 +965,7 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testUnderlineFillColorTypes)
     uno::Reference<text::XTextRange> xShape(xDrawPage->getByIndex(0), uno::UNO_QUERY);
     uno::Reference<container::XEnumerationAccess> xText(xShape->getText(), uno::UNO_QUERY);
     uno::Reference<container::XEnumeration> xParagraphs = xText->createEnumeration();
-    for (const auto & [ rText, rColor, eThemeColorType ] : aExpected)
+    for (const auto& [rText, rColor, eThemeColorType] : aExpected)
     {
         CPPUNIT_ASSERT(xParagraphs->hasMoreElements());
         uno::Reference<container::XEnumerationAccess> xParagraph(xParagraphs->nextElement(),
@@ -1034,7 +1036,7 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testSmartArt_spanColors)
                                                        { u"Two"_ustr, ::Color(0x8EB21E) },
                                                        { u"One"_ustr, ::Color(0x196B24) } };
 
-    for (const auto & [ rText, rColor ] : aExpected)
+    for (const auto& [rText, rColor] : aExpected)
     {
         bool bFound(false);
         uno::Reference<container::XIndexAccess> xGroup(xSmartArt, uno::UNO_QUERY_THROW);
@@ -1080,7 +1082,7 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testSmartArt_spanHueFallsToTheSmallerHue)
             { u"Five"_ustr, ::Color(0xE5BB00) },  { u"Six"_ustr, ::Color(0xF26300) },
             { u"Seven"_ustr, ::Color(0xFF0000) } };
 
-    for (const auto & [ rText, rColor ] : aExpected)
+    for (const auto& [rText, rColor] : aExpected)
     {
         const OString aMessage(OUStringToOString(rText, RTL_TEXTENCODING_UTF8));
         bool bFound(false);
@@ -1125,7 +1127,7 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testSmartArt_hueNeverPassesRed)
                                                        { u"N"_ustr, ::Color(0xFFA600) },
                                                        { u"W"_ustr, ::Color(0xFF7300) } };
 
-    for (const auto & [ rText, rColor ] : aExpected)
+    for (const auto& [rText, rColor] : aExpected)
     {
         const OString aMessage(OUStringToOString(rText, RTL_TEXTENCODING_UTF8));
         bool bFound(false);
@@ -1195,9 +1197,8 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testSmartArt_cycleColors)
 
         const OUString aText(xText.is() ? xText->getString() : OUString());
         const auto aItem = std::find_if(aItems.begin(), aItems.end(),
-                                        [&aText](const std::pair<const OUString, ::Color>& rItem) {
-                                            return aText.startsWith(rItem.first);
-                                        });
+                                        [&aText](const std::pair<const OUString, ::Color>& rItem)
+                                        { return aText.startsWith(rItem.first); });
         if (aItem != aItems.end())
         {
             ++nItemsSeen;
@@ -1215,6 +1216,26 @@ CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testSmartArt_cycleColors)
     // The arrows keep spreading evenly while the items cycle.
     CPPUNIT_ASSERT(
         std::includes(aSeenArrows.begin(), aSeenArrows.end(), aArrows.begin(), aArrows.end()));
+}
+
+CPPUNIT_TEST_FIXTURE(OoxDrawingmlTest, testTdf174728SmartArtPosition)
+{
+    // Given a PPTX containing a SmartArt whose graphicFrame has a non-zero position:
+    loadFromFile(u"tdf174728.pptx");
+
+    uno::Reference<drawing::XDrawPagesSupplier> xDrawPagesSupplier(mxComponent, uno::UNO_QUERY);
+    uno::Reference<drawing::XDrawPage> xDrawPage(xDrawPagesSupplier->getDrawPages()->getByIndex(0),
+                                                 uno::UNO_QUERY);
+
+    uno::Reference<drawing::XShapes> xGroupShape(xDrawPage->getByIndex(0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xShapeBg(xGroupShape->getByIndex(0), uno::UNO_QUERY);
+
+    // Without the accompanying fix in place, this test would have failed with:
+    // - Expected: (7050,4616)
+    // - Actual  : (0,0)
+    // i.e. the SmartArt position was incorrectly overwritten to (0,0) by extDrawings.
+    CPPUNIT_ASSERT_EQUAL(static_cast<sal_Int32>(7050), xShapeBg->getPosition().X);
+    CPPUNIT_ASSERT_EQUAL(static_cast<sal_Int32>(4616), xShapeBg->getPosition().Y);
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();

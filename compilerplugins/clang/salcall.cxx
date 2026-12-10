@@ -165,10 +165,9 @@ void SalCall::handleFunctionDecl(FunctionDecl const* decl)
     if (auto recordDecl = dyn_cast<CXXRecordDecl>(decl->getDeclContext()))
     {
         auto dc = loplugin::DeclCheck(recordDecl);
-        if (dc.Class("OProxyAggregation").Namespace("accessibility").GlobalNamespace()
-            || dc.Class("OComponentProxyAggregationHelper")
-                   .Namespace("accessibility")
-                   .GlobalNamespace()
+        if (dc.Class("OComponentProxyAggregationHelper")
+                .Namespace("accessibility")
+                .GlobalNamespace()
             || dc.Class("SvxShapeMaster").GlobalNamespace()
             || dc.Class("ListBoxAccessibleBase").Namespace("accessibility").GlobalNamespace()
             || dc.Class("AsyncEventNotifierBase").Namespace("comphelper").GlobalNamespace()
@@ -474,13 +473,12 @@ bool SalCall::isSalCallFunction(FunctionDecl const* functionDecl, SourceLocation
         //TODO: this will produce false positives if the declaration is immediately preceded by a
         // macro definition whose replacement text ends in "SAL_CALL"
         if (noReturnType
-            && !(functionDecl->isVirtualAsWritten()
-                 || (isa<CXXConstructorDecl>(functionDecl)
-                     && cast<CXXConstructorDecl>(functionDecl)->getExplicitSpecifier().isExplicit())
-                 || (isa<CXXConversionDecl>(functionDecl)
-                     && cast<CXXConversionDecl>(functionDecl)
-                            ->getExplicitSpecifier()
-                            .isExplicit())))
+            && !(
+                functionDecl->isVirtualAsWritten()
+                || (isa<CXXConstructorDecl>(functionDecl)
+                    && cast<CXXConstructorDecl>(functionDecl)->getExplicitSpecifier().isExplicit())
+                || (isa<CXXConversionDecl>(functionDecl)
+                    && cast<CXXConversionDecl>(functionDecl)->getExplicitSpecifier().isExplicit())))
         {
             SourceLocation endLoc1;
             if (macroStartLoc.isMacroID()

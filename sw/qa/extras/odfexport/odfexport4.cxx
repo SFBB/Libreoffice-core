@@ -26,8 +26,10 @@
 #include <com/sun/star/text/XTextTablesSupplier.hpp>
 #include <com/sun/star/util/DateTime.hpp>
 #include <com/sun/star/util/XRefreshable.hpp>
+#include <tools/urlobj.hxx>
 #include <unotools/localedatawrapper.hxx>
 #include <comphelper/configuration.hxx>
+#include <comphelper/propertysequence.hxx>
 #include <comphelper/sequenceashashmap.hxx>
 #include <wrtsh.hxx>
 #include <rootfrm.hxx>
@@ -427,7 +429,8 @@ DECLARE_ODFEXPORT_TEST(testShapesHyperlink, "shapes-hyperlink.odt")
 
 CPPUNIT_TEST_FIXTURE(Test, testListFormatOdt)
 {
-    auto verify = [this]() {
+    auto verify = [this]()
+    {
         CPPUNIT_ASSERT_EQUAL(1, getPages());
         // Ensure in resulting ODT we also have not just prefix/suffix, but custom delimiters
         CPPUNIT_ASSERT_EQUAL(u">1<"_ustr,
@@ -768,11 +771,9 @@ DECLARE_ODFEXPORT_TEST(testTdf78510, "WordTest_edit.odt")
         MetafileXmlDump aDumper;
         xmlDocUniquePtr pXmlDoc = dumpAndParse(aDumper, *pMetaFile);
 
-        auto x_value = [ this, &pXmlDoc,
-                         dx = getXPath(pXmlDoc, "//mapmode", "x").toInt32() ](const char* xPath)
-        {
-            return static_cast<int>(getXPath(pXmlDoc, xPath, "x").toInt32() + dx);
-        };
+        auto x_value =
+            [this, &pXmlDoc, dx = getXPath(pXmlDoc, "//mapmode", "x").toInt32()](const char* xPath)
+        { return static_cast<int>(getXPath(pXmlDoc, xPath, "x").toInt32() + dx); };
 
         // 1: inherited from paragraph style and overridden by list
         // bullet char is extra
@@ -1178,7 +1179,8 @@ CPPUNIT_TEST_FIXTURE(Test, testTableInFrameAnchoredToPage)
     saveAndReload(TestFilter::ODT);
 
     xmlDocUniquePtr pXmlDoc = parseExport(u"content.xml"_ustr);
-    auto AutoStyleUsedIn = [this, &pXmlDoc](const OString& path, const char* attr) -> OString {
+    auto AutoStyleUsedIn = [this, &pXmlDoc](const OString& path, const char* attr) -> OString
+    {
         const OUString styleName = getXPath(pXmlDoc, path, attr);
         return "//office:automatic-styles/style:style[@style:name='" + styleName.toUtf8() + "']";
     };
@@ -1770,7 +1772,8 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf72640LabelAlignCompatNewVersion)
     // Tests behavior of the LIST_LABEL_ALIGNMENT_IGNORES_DIRECTION compat flag
     // in documents created with newer versions of LO.
 
-    auto fnCheck = [&] {
+    auto fnCheck = [&]
+    {
         SwDoc* pDoc = getSwDoc();
         IDocumentSettingAccess& rIDSA = pDoc->getIDocumentSettingAccess();
         return rIDSA.get(DocumentSettingId::LIST_LABEL_ALIGNMENT_IGNORES_DIRECTION);
@@ -1787,7 +1790,8 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf72640LabelAlignCompatOldVersion)
     // Tests behavior of the LIST_LABEL_ALIGNMENT_IGNORES_DIRECTION compat flag
     // in documents created with older versions of LO.
 
-    auto fnCheck = [&] {
+    auto fnCheck = [&]
+    {
         SwDoc* pDoc = getSwDoc();
         IDocumentSettingAccess& rIDSA = pDoc->getIDocumentSettingAccess();
         return rIDSA.get(DocumentSettingId::LIST_LABEL_ALIGNMENT_IGNORES_DIRECTION);
@@ -1804,7 +1808,8 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf72640LabelAlignCompatThirdpartyVersion)
     // Tests behavior of the LIST_LABEL_ALIGNMENT_IGNORES_DIRECTION compat flag
     // in documents created with generic generators.
 
-    auto fnCheck = [&] {
+    auto fnCheck = [&]
+    {
         SwDoc* pDoc = getSwDoc();
         IDocumentSettingAccess& rIDSA = pDoc->getIDocumentSettingAccess();
         return rIDSA.get(DocumentSettingId::LIST_LABEL_ALIGNMENT_IGNORES_DIRECTION);
@@ -1941,6 +1946,24 @@ CPPUNIT_TEST_FIXTURE(Test, testMasterDocHeadingPlaceholders)
     assertXPath(pXmlDoc, "//text:section/text:h[10]", "outline-level", u"10");
     // Without the fix the level was written as text:level, which does not exist on text:h
     assertXPath(pXmlDoc, "//text:section/text:h[@text:level]", 0);
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testFloatingFrameURLRelative)
+{
+    // A floating frame showing a file beside the document links to it relative to the document.
+    // The link is relative to content.xml inside the package, so it starts with "../".
+    createSwDoc();
+    INetURLObject aFrameURL(maTempFile.GetURL());
+    aFrameURL.setName(u"pages");
+    aFrameURL.insertName(u"page one.html");
+    uno::Sequence<beans::PropertyValue> aArgs(comphelper::InitPropertySequence(
+        { { "URL", uno::Any(aFrameURL.GetMainURL(INetURLObject::DecodeMechanism::NONE)) } }));
+    dispatchCommand(mxComponent, u".uno:InsertObjectFloatingFrame"_ustr, aArgs);
+
+    save(TestFilter::ODT);
+
+    xmlDocUniquePtr pXmlDoc = parseExport(u"content.xml"_ustr);
+    assertXPath(pXmlDoc, "//draw:floating-frame", "href", u"../pages/page%20one.html");
 }
 
 } // end of anonymous namespace

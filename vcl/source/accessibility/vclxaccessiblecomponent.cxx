@@ -97,7 +97,8 @@ IMPL_LINK( VCLXAccessibleComponent, WindowChildEventListener, VclWindowEvent&, r
     }
 }
 
-uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::GetChildAccessible( const VclWindowEvent& rVclWindowEvent )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleComponent::GetChildAccessible(const VclWindowEvent& rVclWindowEvent)
 {
     // checks if the data in the window event is our direct child
     // and returns its accessible
@@ -113,60 +114,58 @@ uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::GetChildAc
                          || GetWindow() == pChildWindow->GetParent()))
         return pChildWindow->GetAccessible( rVclWindowEvent.GetId() == VclEventId::WindowShow );
     else
-        return uno::Reference< accessibility::XAccessible > ();
+        return {};
 }
 
 void VCLXAccessibleComponent::ProcessWindowChildEvent( const VclWindowEvent& rVclWindowEvent )
 {
     uno::Any aOldValue, aNewValue;
-    uno::Reference< accessibility::XAccessible > xAcc;
+    rtl::Reference<comphelper::OAccessible> pAcc;
 
     switch ( rVclWindowEvent.GetId() )
     {
         case VclEventId::WindowShow:  // send create on show for direct accessible children
         {
-            xAcc = GetChildAccessible( rVclWindowEvent );
-            if( xAcc.is() )
+            pAcc = GetChildAccessible(rVclWindowEvent);
+            if (pAcc.is())
             {
-                aNewValue <<= xAcc;
+                aNewValue <<= uno::Reference<accessibility::XAccessible>(pAcc);
                 NotifyAccessibleEvent( accessibility::AccessibleEventId::CHILD, aOldValue, aNewValue );
 
                 // CHILD event above results in a11y event listeners getting registered,
                 // so send state change event for SHOWING event after that
-                uno::Reference<XAccessibleContext> xChildContext = xAcc->getAccessibleContext();
-                if (xChildContext.is())
+                VCLXAccessibleComponent* pChildComponent
+                    = dynamic_cast<VCLXAccessibleComponent*>(pAcc.get());
+                if (pChildComponent)
                 {
-                    VCLXAccessibleComponent* pChildComponent = dynamic_cast<VCLXAccessibleComponent*>(xChildContext.get());
-                    if (pChildComponent)
-                    {
-                        css::uno::Any aNewStateValue;
-                        aNewStateValue <<= accessibility::AccessibleStateType::SHOWING;
-                        pChildComponent->NotifyAccessibleEvent(accessibility::AccessibleEventId::STATE_CHANGED, css::uno::Any(), aNewStateValue);
-                    }
+                    css::uno::Any aNewStateValue;
+                    aNewStateValue <<= accessibility::AccessibleStateType::SHOWING;
+                    pChildComponent->NotifyAccessibleEvent(
+                        accessibility::AccessibleEventId::STATE_CHANGED, css::uno::Any(),
+                        aNewStateValue);
                 }
             }
         }
         break;
         case VclEventId::WindowHide:  // send destroy on hide for direct accessible children
         {
-            xAcc = GetChildAccessible( rVclWindowEvent );
-            if( xAcc.is() )
+            pAcc = GetChildAccessible(rVclWindowEvent);
+            if (pAcc.is())
             {
                 // send state change event for SHOWING before sending the CHILD event below,
                 // since that one results in a11y event listeners getting removed
-                uno::Reference<XAccessibleContext> xChildContext = xAcc->getAccessibleContext();
-                if (xChildContext.is())
+                VCLXAccessibleComponent* pChildComponent
+                    = dynamic_cast<VCLXAccessibleComponent*>(pAcc.get());
+                if (pChildComponent)
                 {
-                    VCLXAccessibleComponent* pChildComponent = dynamic_cast<VCLXAccessibleComponent*>(xChildContext.get());
-                    if (pChildComponent)
-                    {
-                        css::uno::Any aOldStateValue;
-                        aOldStateValue <<= accessibility::AccessibleStateType::SHOWING;
-                        pChildComponent->NotifyAccessibleEvent(accessibility::AccessibleEventId::STATE_CHANGED, aOldStateValue, css::uno::Any());
-                    }
+                    css::uno::Any aOldStateValue;
+                    aOldStateValue <<= accessibility::AccessibleStateType::SHOWING;
+                    pChildComponent->NotifyAccessibleEvent(
+                        accessibility::AccessibleEventId::STATE_CHANGED, aOldStateValue,
+                        css::uno::Any());
                 }
 
-                aOldValue <<= xAcc;
+                aOldValue <<= uno::Reference<accessibility::XAccessible>(pAcc);
                 NotifyAccessibleEvent( accessibility::AccessibleEventId::CHILD, aOldValue, aNewValue );
             }
         }

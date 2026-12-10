@@ -23,6 +23,7 @@
 #include <com/sun/star/lang/XEventListener.hpp>
 #include <cppuhelper/implbase.hxx>
 #include <rtl/ref.hxx>
+#include <unotools/weakref.hxx>
 
 namespace vcl
 {
@@ -45,6 +46,8 @@ namespace com::sun::star::beans
 class XPropertySetInfo;
 }
 
+class UnoControl;
+
 namespace toolkit
 {
 //= OAccessibleControlContext
@@ -60,11 +63,11 @@ class OAccessibleControlContext final
 {
 public:
     /** creates an accessible context for a uno control
-        @param rxControl
-            the uno control. This must be an XControl from which an XControlModel can be retrieved.
+        @param rpControl
+            the uno control. This must be a UnoControl from which an XControlModel can be retrieved.
         */
     static rtl::Reference<OAccessibleControlContext>
-    create(const css::uno::Reference<css::awt::XControl>& rxControl);
+    create(const rtl::Reference<UnoControl>& rpControl);
 
 private:
     // XAccessibleContext
@@ -102,7 +105,7 @@ private:
     vcl::Window* implGetWindow(css::uno::Reference<css::awt::XWindow>* _pxUNOWindow
                                = nullptr) const;
 
-    OAccessibleControlContext(const css::uno::Reference<css::awt::XControl>& rxControl);
+    OAccessibleControlContext(const rtl::Reference<UnoControl>& rpControl);
     virtual ~OAccessibleControlContext() override;
 
     // OAccessible overridables
@@ -112,8 +115,8 @@ private:
         m_xControlModel; // the model of the control whose context we implement
     css::uno::Reference<css::beans::XPropertySetInfo>
         m_xModelPropsInfo; // the cached property set info of the model
-    // the XControl whose XAccessibleContext this OAccessibleControlContext is
-    css::uno::WeakReference<css::awt::XControl> m_aControl;
+    // the UnoControl whose XAccessibleContext this OAccessibleControlContext is
+    unotools::WeakReference<UnoControl> m_aControl;
 };
 
 } // namespace toolkit

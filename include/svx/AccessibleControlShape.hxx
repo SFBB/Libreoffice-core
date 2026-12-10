@@ -26,11 +26,11 @@
 #include <com/sun/star/util/XModeChangeListener.hpp>
 #include <comphelper/uno3.hxx>
 #include <cppuhelper/implbase4.hxx>
-#include <cppuhelper/weakref.hxx>
 #include <rtl/ref.hxx>
 #include <rtl/ustring.hxx>
 #include <sal/types.h>
 #include <svx/AccessibleShape.hxx>
+#include <unotools/weakref.hxx>
 
 namespace com::sun::star {
     namespace accessibility { class XAccessibleContext; }
@@ -86,7 +86,7 @@ private:
     DECLARE_XINTERFACE( )
 
     //---  XTypeProvider  --------------------------------------
-    DECLARE_XTYPEPROVIDER( )
+    virtual css::uno::Sequence<css::uno::Type> SAL_CALL getTypes() override;
 
     //---  XPropertyChangeListener  ----------------------------
     virtual void SAL_CALL propertyChange( const css::beans::PropertyChangeEvent& _rEvent ) override;
@@ -146,12 +146,6 @@ private:
     /// stops multiplexing the state changes of our aggregate context
     void    stopStateMultiplexing( );
 
-    /** adjusts our AccessibleRole, depending on the control type we're working for
-
-        <p>Only to be called during initialization</p>
-    */
-    void        adjustAccessibleRole( );
-
     /** initializes composed states of the context
 
         <p>Some of the states of our inner context need to be propagated to the "composed context", too
@@ -173,14 +167,10 @@ private:
     css::uno::Reference< css::awt::XControl >
                     m_xUnoControl;              // our UNO control
 
-    css::uno::WeakReference< css::accessibility::XAccessibleContext >
-                    m_aControlContext;      // the AccessibleContext of the control
     css::uno::Reference< css::uno::XAggregation >
                     m_xControlContextProxy; // the proxy for "aggregating" the AccessibleContext of the control
-    css::uno::Reference< css::lang::XTypeProvider >
-                    m_xControlContextTypeAccess;    // cached interface of our aggregate
-    css::uno::Reference< css::lang::XComponent >
-                    m_xControlContextComponent;     // cached interface of our aggregate
+    // the accessible of the control
+    rtl::Reference<comphelper::OAccessible> m_pControlAccessible;
 
     rtl::Reference<::accessibility::OWrappedAccessibleChildrenManager>
                     m_pChildManager;

@@ -26,20 +26,21 @@
 #include <comphelper/uno3.hxx>
 #include <cppuhelper/compbase_ex.hxx>
 
-namespace com::sun::star::uno {
-    class XComponentContext;
+namespace com::sun::star::uno
+{
+class XComponentContext;
 }
-namespace com::sun::star::uno { class XAggregation; }
-namespace com::sun::star::lang { class XComponent; }
+namespace com::sun::star::uno
+{
+class XAggregation;
+}
+namespace com::sun::star::lang
+{
+class XComponent;
+}
 
 /* class hierarchy herein:
 
-         +-------------------+          helper class for aggregating the proxy to another object
-         | OProxyAggregation |          - not ref counted
-         +-------------------+          - no UNO implementation, i.e. not derived from XInterface
-                   ^                      (neither direct nor indirect)
-                   |
-                   |
   +----------------------------------+  helper class for aggregating a proxy to an XComponent
   | OComponentProxyAggregationHelper |  - life time coupling: if the inner component (the "aggregate")
   +----------------------------------+    is disposed, the outer (the delegator) is disposed, too, and
@@ -63,151 +64,107 @@ namespace com::sun::star::lang { class XComponent; }
     => use OComponentProxyAggregationHelper
        - override dispose - don't forget to call the base class' dispose!
        - call componentAggregateProxyFor in your ctor
-
-  - wrap a foreign object which is no XComponent
-    => use OProxyAggregation
-       - call baseAggregateProxyFor in your ctor
 */
-
 
 namespace accessibility
 {
+//= OComponentProxyAggregationHelper
 
+/** a helper class for aggregating a proxy to an XComponent
 
-    //= OProxyAggregation
+    <p>The object couples the life time of itself and the component: if one of the both
+    dies (in a sense of being disposed), the other one dies, too.</p>
 
-    /** helper class for aggregating a proxy for a foreign object
-    */
-    class OProxyAggregation
+    <p>The class itself does not implement XComponent so you need to forward any XComponent::dispose
+    calls which your derived class gets to the dispose method of this class.</p>
+*/
+
+class OComponentProxyAggregationHelper : public ::cppu::ImplHelper1<css::lang::XEventListener>
+{
+private:
+    typedef ::cppu::ImplHelper1<css::lang::XEventListener> BASE; // prevents some MSVC problems
+
+private:
+    css::uno::Reference<css::uno::XAggregation> m_xProxyAggregate;
+    css::uno::Reference<css::lang::XTypeProvider> m_xProxyTypeAccess;
+    css::uno::Reference<css::uno::XComponentContext> m_xContext;
+
+protected:
+    css::uno::Reference<css::lang::XComponent> m_xInner;
+    ::cppu::OBroadcastHelper& m_rBHelper;
+
+    const css::uno::Reference<css::uno::XComponentContext>& getComponentContext() const
     {
-    private:
-        css::uno::Reference< css::uno::XAggregation >             m_xProxyAggregate;
-        css::uno::Reference< css::lang::XTypeProvider >           m_xProxyTypeAccess;
-        css::uno::Reference< css::uno::XComponentContext >        m_xContext;
+        return m_xContext;
+    }
 
-    protected:
-        const css::uno::Reference< css::uno::XComponentContext >& getComponentContext() const
-        {
-            return m_xContext;
-        }
+    /// @throws css::uno::RuntimeException
+    css::uno::Any SAL_CALL queryAggregation(const css::uno::Type& _rType);
 
-    protected:
-        OProxyAggregation( const css::uno::Reference< css::uno::XComponentContext >& _rxContext );
-        ~OProxyAggregation();
+    // XInterface
+    css::uno::Any SAL_CALL queryInterface(const css::uno::Type& _rType) override;
 
-        /// to be called from within your ctor
-        void baseAggregateProxyFor(
-            const css::uno::Reference< css::uno::XInterface >& _rxComponent,
-            oslInterlockedCount& _rRefCount,
-            ::cppu::OWeakObject& _rDelegator
-        );
+    // XTypeProvider
+    virtual css::uno::Sequence<css::uno::Type> SAL_CALL getTypes() override;
 
-        // XInterface and XTypeProvider
-        /// @throws css::uno::RuntimeException
-        css::uno::Any SAL_CALL queryAggregation( const css::uno::Type& _rType );
-        /// @throws css::uno::RuntimeException
-        css::uno::Sequence< css::uno::Type > SAL_CALL getTypes(  );
+protected:
+    OComponentProxyAggregationHelper(
+        const css::uno::Reference<css::uno::XComponentContext>& _rxContext,
+        ::cppu::OBroadcastHelper& _rBHelper);
+    virtual ~OComponentProxyAggregationHelper();
 
-    private:
-        OProxyAggregation( const OProxyAggregation& ) = delete;
-        OProxyAggregation& operator=( const OProxyAggregation& ) = delete;
-    };
+    /// to be called from within your ctor
+    void componentAggregateProxyFor(const css::uno::Reference<css::lang::XComponent>& _rxComponent,
+                                    oslInterlockedCount& _rRefCount,
+                                    ::cppu::OWeakObject& _rDelegator);
 
+    // XEventListener
+    virtual void SAL_CALL disposing(const css::lang::EventObject& Source) override;
 
-    //= OComponentProxyAggregationHelper
+    // XComponent
+    /// @throws css::uno::RuntimeException
+    virtual void SAL_CALL dispose() = 0;
 
-    /** a helper class for aggregating a proxy to an XComponent
+private:
+    /// to be called from within your ctor
+    void baseAggregateProxyFor(const css::uno::Reference<css::uno::XInterface>& _rxComponent,
+                               oslInterlockedCount& _rRefCount, ::cppu::OWeakObject& _rDelegator);
 
-        <p>The object couples the life time of itself and the component: if one of the both
-        dies (in a sense of being disposed), the other one dies, too.</p>
+    OComponentProxyAggregationHelper(const OComponentProxyAggregationHelper&) = delete;
+    OComponentProxyAggregationHelper& operator=(const OComponentProxyAggregationHelper&) = delete;
+};
 
-        <p>The class itself does not implement XComponent so you need to forward any XComponent::dispose
-        calls which your derived class gets to the dispose method of this class.</p>
-    */
+//= OComponentProxyAggregation
 
-    class OComponentProxyAggregationHelper : public ::cppu::ImplHelper1<css::lang::XEventListener>,
-                                             private OProxyAggregation
-    {
-    private:
-        typedef ::cppu::ImplHelper1 <   css::lang::XEventListener
-                                    >   BASE;   // prevents some MSVC problems
+class OComponentProxyAggregation : public cppu::BaseMutex,
+                                   public cppu::WeakComponentImplHelperBase,
+                                   public OComponentProxyAggregationHelper
+{
+protected:
+    OComponentProxyAggregation(const css::uno::Reference<css::uno::XComponentContext>& _rxContext,
+                               const css::uno::Reference<css::lang::XComponent>& _rxComponent);
 
-    protected:
-        css::uno::Reference< css::lang::XComponent >
-                                            m_xInner;
-        ::cppu::OBroadcastHelper&           m_rBHelper;
+    virtual ~OComponentProxyAggregation() override;
 
-    protected:
-        // OProxyAggregation
-        using OProxyAggregation::getComponentContext;
+    // XInterface
+    DECLARE_XINTERFACE()
+    // XTypeProvider
+    virtual css::uno::Sequence<css::uno::Type> SAL_CALL getTypes() override;
 
-        // XInterface
-        css::uno::Any SAL_CALL queryInterface( const css::uno::Type& _rType ) override;
+    // OComponentHelper
+    virtual void SAL_CALL disposing() override;
 
-        // XTypeProvider
-        DECLARE_XTYPEPROVIDER( )
+    // XEventListener
+    virtual void SAL_CALL disposing(const css::lang::EventObject& _rSource) override;
 
-    protected:
-        OComponentProxyAggregationHelper(
-            const css::uno::Reference< css::uno::XComponentContext >& _rxContext,
-            ::cppu::OBroadcastHelper& _rBHelper
-        );
-        virtual ~OComponentProxyAggregationHelper( );
+    // XComponent/OComponentProxyAggregationHelper
+    virtual void SAL_CALL dispose() override;
 
-        /// to be called from within your ctor
-        void componentAggregateProxyFor(
-            const css::uno::Reference< css::lang::XComponent >& _rxComponent,
-            oslInterlockedCount& _rRefCount,
-            ::cppu::OWeakObject& _rDelegator
-        );
+private:
+    OComponentProxyAggregation(const OComponentProxyAggregation&) = delete;
+    OComponentProxyAggregation& operator=(const OComponentProxyAggregation&) = delete;
+};
 
-        // XEventListener
-        virtual void SAL_CALL disposing( const css::lang::EventObject& Source ) override;
-
-        // XComponent
-        /// @throws css::uno::RuntimeException
-        virtual void SAL_CALL dispose() = 0;
-
-    private:
-        OComponentProxyAggregationHelper( const OComponentProxyAggregationHelper& ) = delete;
-        OComponentProxyAggregationHelper& operator=( const OComponentProxyAggregationHelper& ) = delete;
-    };
-
-
-    //= OComponentProxyAggregation
-
-    class OComponentProxyAggregation : public cppu::BaseMutex,
-                                       public cppu::WeakComponentImplHelperBase,
-                                       public OComponentProxyAggregationHelper
-    {
-    protected:
-        OComponentProxyAggregation(
-            const css::uno::Reference< css::uno::XComponentContext >& _rxContext,
-            const css::uno::Reference< css::lang::XComponent >& _rxComponent
-        );
-
-        virtual ~OComponentProxyAggregation() override;
-
-        // XInterface
-        DECLARE_XINTERFACE()
-        // XTypeProvider
-        DECLARE_XTYPEPROVIDER()
-
-        // OComponentHelper
-        virtual void SAL_CALL disposing() override;
-
-        // XEventListener
-        virtual void SAL_CALL disposing( const css::lang::EventObject& _rSource ) override;
-
-        // XComponent/OComponentProxyAggregationHelper
-        virtual void SAL_CALL dispose() override;
-
-    private:
-        OComponentProxyAggregation( const OComponentProxyAggregation& ) = delete;
-        OComponentProxyAggregation& operator=( const OComponentProxyAggregation& ) = delete;
-    };
-
-
-}   // namespace accessibility
+} // namespace accessibility
 
 /* vim:set shiftwidth=4 softtabstop=4 expandtab: */
