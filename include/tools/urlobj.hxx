@@ -254,7 +254,8 @@ public:
     // General Structure:
 
     INetURLObject():
-        m_aAbsURIRef(256), m_eScheme(INetProtocol::NotValid), m_eSmartScheme(INetProtocol::Http) {}
+        m_aAbsURIRef(256), m_eScheme(INetProtocol::NotValid), m_eSmartScheme(INetProtocol::Http),
+        m_bSchemeNamed(false) {}
 
     bool HasError() const { return m_eScheme == INetProtocol::NotValid; }
 
@@ -911,6 +912,9 @@ public:
     // be accepted from an outside controlled source
     bool IsExoticProtocol() const;
 
+    // A file URL with no host, whose path is not a network share name.
+    bool IsLocalFile() const;
+
 private:
     // General Structure:
 
@@ -964,6 +968,9 @@ private:
     SubString m_aFragment;
     INetProtocol m_eScheme;
     INetProtocol m_eSmartScheme;
+    // The string last parsed started with a scheme name, even if the rest of it then failed to
+    // parse and m_eScheme is NotValid.
+    bool m_bSchemeNamed;
 
     TOOLS_DLLPRIVATE void setInvalid();
 
@@ -1140,7 +1147,8 @@ inline OUString INetURLObject::decode(SubString const & rSubString,
 inline INetURLObject::INetURLObject(std::u16string_view rTheAbsURIRef,
                                     EncodeMechanism eMechanism,
                                     rtl_TextEncoding eCharset):
-    m_aAbsURIRef(rTheAbsURIRef.size() * 2), m_eScheme(INetProtocol::NotValid), m_eSmartScheme(INetProtocol::Http)
+    m_aAbsURIRef(rTheAbsURIRef.size() * 2), m_eScheme(INetProtocol::NotValid), m_eSmartScheme(INetProtocol::Http),
+    m_bSchemeNamed(false)
 {
     setAbsURIRef(rTheAbsURIRef, eMechanism, eCharset, false,
                  FSysStyle(0));
@@ -1159,7 +1167,7 @@ inline INetURLObject::INetURLObject(std::u16string_view rTheAbsURIRef,
                                     EncodeMechanism eMechanism,
                                     rtl_TextEncoding eCharset,
                                     FSysStyle eStyle):
-    m_eScheme(INetProtocol::NotValid), m_eSmartScheme(eTheSmartScheme)
+    m_eScheme(INetProtocol::NotValid), m_eSmartScheme(eTheSmartScheme), m_bSchemeNamed(false)
 {
     setAbsURIRef(rTheAbsURIRef, eMechanism, eCharset, true, eStyle);
 }

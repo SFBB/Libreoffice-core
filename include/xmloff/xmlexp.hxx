@@ -670,7 +670,6 @@ class XMLOFF_DLLPUBLIC SvXMLElementExport
     SvXMLExport& mrExport;
     OUString maElementName;
     const bool mbIgnoreWhitespaceInside :1;
-    const bool mbDoSomething :1;
 
     SAL_DLLPRIVATE
     void StartElement(
@@ -679,6 +678,9 @@ class XMLOFF_DLLPUBLIC SvXMLElementExport
         const bool bIgnoreWhitespaceOutside );
 
 public:
+    // Copying an instance of this class would probably go wrong because the destructors would end
+    // up closing the tag twice so let’s disallow that.
+    SvXMLElementExport(const SvXMLElementExport&) = delete;
 
     // The constructor prints a start tag that has the common attributes
     // of the XMLExport instance attached.
@@ -689,12 +691,6 @@ public:
                         enum ::xmloff::token::XMLTokenEnum eName,
                         bool bIgnWSOutside, bool bIgnWSInside );
     SvXMLElementExport( SvXMLExport& rExp, const OUString& rQName,
-                        bool bIgnWSOutside, bool bIgnWSInside );
-
-    // These constructors do nothing if bDoSomething is not set
-    SvXMLElementExport( SvXMLExport& rExp, bool bDoSomething,
-                        sal_uInt16 nPrefix,
-                        enum ::xmloff::token::XMLTokenEnum eName,
                         bool bIgnWSOutside, bool bIgnWSInside );
 
     // The destructor prints an end tag.

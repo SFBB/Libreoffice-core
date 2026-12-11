@@ -47,9 +47,9 @@
 #include <svl/numformat.hxx>
 #include <svl/sharedstringpool.hxx>
 
+#include <algorithm>
 #include <limits>
 
-#define QUERY_ENTRY_COUNT 4
 #define INVALID_HEADER_POS std::numeric_limits<size_t>::max()
 
 ScFilterDlg::EntryList::EntryList() :
@@ -72,32 +72,10 @@ ScFilterDlg::ScFilterDlg(SfxBindings* pB, SfxChildWindow* pCW, weld::Window* pPa
     , rDoc(rViewData.GetDocument())
     , nSrcTab(rViewData.CurrentTabForData())
     , bRefInputMode(false)
-    , m_xLbConnect1(m_xBuilder->weld_combo_box(u"connect1"_ustr))
-    , m_xLbField1(m_xBuilder->weld_combo_box(u"field1"_ustr))
-    , m_xLbCond1(m_xBuilder->weld_combo_box(u"cond1"_ustr))
-    , m_xEdVal1(m_xBuilder->weld_combo_box(u"val1"_ustr))
-    , m_xLbColor1(m_xBuilder->weld_combo_box(u"color1"_ustr))
-    , m_xBtnRemove1(m_xBuilder->weld_button(u"remove1"_ustr))
-    , m_xLbConnect2(m_xBuilder->weld_combo_box(u"connect2"_ustr))
-    , m_xLbField2(m_xBuilder->weld_combo_box(u"field2"_ustr))
-    , m_xLbCond2(m_xBuilder->weld_combo_box(u"cond2"_ustr))
-    , m_xEdVal2(m_xBuilder->weld_combo_box(u"val2"_ustr))
-    , m_xLbColor2(m_xBuilder->weld_combo_box(u"color2"_ustr))
-    , m_xBtnRemove2(m_xBuilder->weld_button(u"remove2"_ustr))
-    , m_xLbConnect3(m_xBuilder->weld_combo_box(u"connect3"_ustr))
-    , m_xLbField3(m_xBuilder->weld_combo_box(u"field3"_ustr))
-    , m_xLbCond3(m_xBuilder->weld_combo_box(u"cond3"_ustr))
-    , m_xEdVal3(m_xBuilder->weld_combo_box(u"val3"_ustr))
-    , m_xLbColor3(m_xBuilder->weld_combo_box(u"color3"_ustr))
-    , m_xBtnRemove3(m_xBuilder->weld_button(u"remove3"_ustr))
-    , m_xLbConnect4(m_xBuilder->weld_combo_box(u"connect4"_ustr))
-    , m_xLbField4(m_xBuilder->weld_combo_box(u"field4"_ustr))
-    , m_xLbCond4(m_xBuilder->weld_combo_box(u"cond4"_ustr))
-    , m_xEdVal4(m_xBuilder->weld_combo_box(u"val4"_ustr))
-    , m_xLbColor4(m_xBuilder->weld_combo_box(u"color4"_ustr))
-    , m_xBtnRemove4(m_xBuilder->weld_button(u"remove4"_ustr))
-    , m_xContents(m_xBuilder->weld_widget(u"grid"_ustr))
-    , m_xScrollBar(m_xBuilder->weld_scrolled_window(u"scrollbar"_ustr, true))
+    , m_xConditions(m_xBuilder->weld_container(u"conditions"_ustr))
+    , m_xScrollBar(m_xBuilder->weld_scrolled_window(u"scrollbar"_ustr))
+    , m_xBtnAddCondition(m_xBuilder->weld_button(u"addcondition"_ustr))
+    , maScrollToEndIdle("ScFilterDlg Scroll To End Idle")
     , m_xExpander(m_xBuilder->weld_expander(u"more"_ustr))
     , m_xBtnClear(m_xBuilder->weld_button(u"clear"_ustr))
     , m_xBtnOk(m_xBuilder->weld_button(u"ok"_ustr))
@@ -118,9 +96,6 @@ ScFilterDlg::ScFilterDlg(SfxBindings* pB, SfxChildWindow* pCW, weld::Window* pPa
     m_xEdCopyArea->SetReferences(this, m_xFtDbAreaLabel.get());
     m_xRbCopyArea->SetReferences(this, m_xEdCopyArea.get());
 
-    assert(m_xLbCond1->find_text(aStrFontColor) != -1);
-    assert(m_xLbCond1->find_text(aStrBackgroundColor) != -1);
-
     Init();
 
     // Hack: RefInput control
@@ -131,12 +106,89 @@ ScFilterDlg::ScFilterDlg(SfxBindings* pB, SfxChildWindow* pCW, weld::Window* pPa
 
 ScFilterDlg::~ScFilterDlg()
 {
+    maRows.clear();
     pOptionsMgr.reset();
     pOutItem.reset();
 
     // Hack: RefInput control
     pTimer->Stop();
     pTimer.reset();
+}
+
+ScFilterConditionRow::ScFilterConditionRow(weld::Container* pParent, size_t nRow)
+    : m_xBuilder(Application::CreateBuilder(pParent, u"modules/scalc/ui/standardfilterrow.ui"_ustr))
+    , m_xRow(m_xBuilder->weld_container(u"FilterRow"_ustr))
+    , m_xFtConnect(m_xBuilder->weld_label(u"connectlabel"_ustr))
+    , m_xFtField(m_xBuilder->weld_label(u"fieldlabel"_ustr))
+    , m_xFtCondition(m_xBuilder->weld_label(u"condlabel"_ustr))
+    , m_xFtValue(m_xBuilder->weld_label(u"vallabel"_ustr))
+    , m_xLbConnect(m_xBuilder->weld_combo_box(u"connect"_ustr))
+    , m_xLbField(m_xBuilder->weld_combo_box(u"field"_ustr))
+    , m_xLbCondition(m_xBuilder->weld_combo_box(u"cond"_ustr))
+    , m_xEdValue(m_xBuilder->weld_combo_box(u"val"_ustr))
+    , m_xLbColor(m_xBuilder->weld_combo_box(u"color"_ustr))
+    , m_xBtnRemove(m_xBuilder->weld_button(u"remove"_ustr))
+    , m_pParent(pParent)
+{
+    // Row N has the ids connectN, fieldN, condN, valN, colorN and removeN, counted from 1.
+    const OUString aNumber = OUString::number(nRow + 1);
+    m_xLbConnect->set_buildable_name(u"connect"_ustr + aNumber);
+    m_xLbField->set_buildable_name(u"field"_ustr + aNumber);
+    m_xLbCondition->set_buildable_name(u"cond"_ustr + aNumber);
+    m_xEdValue->set_buildable_name(u"val"_ustr + aNumber);
+    m_xLbColor->set_buildable_name(u"color"_ustr + aNumber);
+    m_xBtnRemove->set_buildable_name(u"remove"_ustr + aNumber);
+
+    auto lcl_numbered = [&aNumber](TranslateId aId)
+    { return ScGlobal::ReplaceOrAppend(ScResId(aId), u"%1", aNumber); };
+    m_xLbConnect->set_accessible_name(lcl_numbered(SCSTR_FILTER_ROW_OPERATOR));
+    m_xLbField->set_accessible_name(lcl_numbered(SCSTR_FILTER_ROW_FIELD));
+    m_xLbCondition->set_accessible_name(lcl_numbered(SCSTR_FILTER_ROW_CONDITION));
+    m_xEdValue->set_accessible_name(lcl_numbered(SCSTR_FILTER_ROW_VALUE));
+    m_xLbColor->set_accessible_name(lcl_numbered(SCSTR_FILTER_ROW_COLOR));
+
+    m_xEdValue->set_entry_width_chars(10);
+    m_xEdValue->set_entry_completion(false);
+    m_xLbColor->set_visible(false);
+    assert(m_xLbCondition->find_text(ScResId(SCSTR_FILTER_FONT_COLOR_COND)) != -1);
+    assert(m_xLbCondition->find_text(ScResId(SCSTR_FILTER_BACKGROUND_COLOR_COND)) != -1);
+
+    // Wide enough for a field name of ten characters.
+    m_xLbField->append_text(u"0000000000"_ustr);
+    m_xLbField->set_active(0);
+    m_xLbField->set_size_request(m_xLbField->get_preferred_size().Width(), -1);
+    m_xLbField->clear();
+
+    // Each row is a grid of its own, so each column gets a fixed width that fits both the
+    // header and the widget below it. The columns of all rows then line up under the headers
+    // of the first row.
+    auto lcl_alignColumn = [](weld::Widget& rHeader, weld::Widget& rWidget)
+    {
+        const int nWidth = std::max(rHeader.get_preferred_size().Width(),
+                                    rWidget.get_preferred_size().Width());
+        rHeader.set_size_request(nWidth, -1);
+        rWidget.set_size_request(nWidth, -1);
+    };
+    lcl_alignColumn(*m_xFtConnect, *m_xLbConnect);
+    lcl_alignColumn(*m_xFtField, *m_xLbField);
+    lcl_alignColumn(*m_xFtCondition, *m_xLbCondition);
+
+    // The first row shows the column headers and has no operator, because no condition
+    // comes before it.
+    if (nRow == 0)
+        m_xLbConnect->hide();
+    else
+    {
+        m_xFtConnect->hide();
+        m_xFtField->hide();
+        m_xFtCondition->hide();
+        m_xFtValue->hide();
+    }
+}
+
+ScFilterConditionRow::~ScFilterConditionRow()
+{
+    m_pParent->move(m_xRow.get(), nullptr);
 }
 
 namespace {
@@ -168,77 +220,14 @@ ScopedVclPtr<VirtualDevice> lcl_getColorImage(const Color &rColor)
 
 void ScFilterDlg::Init()
 {
-    m_xLbField1->append_text(u"0000000000"_ustr);
-    m_xLbField1->set_active(0);
-    auto nPrefWidth = m_xLbField1->get_preferred_size().Width();
-    m_xLbField1->clear();
-
-    m_xLbField1->set_size_request(nPrefWidth, -1);
-    m_xLbField2->set_size_request(nPrefWidth, -1);
-    m_xLbField3->set_size_request(nPrefWidth, -1);
-    m_xLbField4->set_size_request(nPrefWidth, -1);
-
     m_xBtnClear->connect_clicked   ( LINK( this, ScFilterDlg, BtnClearHdl ) );
     m_xBtnOk->connect_clicked      ( LINK( this, ScFilterDlg, EndDlgHdl ) );
     m_xBtnCancel->connect_clicked  ( LINK( this, ScFilterDlg, EndDlgHdl ) );
     m_xBtnHeader->connect_toggled  ( LINK( this, ScFilterDlg, CheckBoxHdl ) );
     m_xBtnCase->connect_toggled    ( LINK( this, ScFilterDlg, CheckBoxHdl ) );
 
-    m_xLbField1->connect_changed  ( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbField2->connect_changed  ( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbField3->connect_changed  ( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbField4->connect_changed  ( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbConnect1->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbConnect2->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbConnect3->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbConnect4->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-
-    m_xLbCond1->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbCond2->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbCond3->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbCond4->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-
-    m_xLbColor1->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbColor2->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbColor3->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-    m_xLbColor4->connect_changed( LINK( this, ScFilterDlg, LbSelectHdl ) );
-
-    m_xBtnRemove1->connect_clicked( LINK( this, ScFilterDlg, BtnRemoveHdl ) );
-    m_xBtnRemove2->connect_clicked( LINK( this, ScFilterDlg, BtnRemoveHdl ) );
-    m_xBtnRemove3->connect_clicked( LINK( this, ScFilterDlg, BtnRemoveHdl ) );
-    m_xBtnRemove4->connect_clicked( LINK( this, ScFilterDlg, BtnRemoveHdl ) );
-
-    // for easier access:
-    maFieldLbArr.reserve(QUERY_ENTRY_COUNT);
-    maFieldLbArr.push_back(m_xLbField1.get());
-    maFieldLbArr.push_back(m_xLbField2.get());
-    maFieldLbArr.push_back(m_xLbField3.get());
-    maFieldLbArr.push_back(m_xLbField4.get());
-    maValueEdArr.reserve(QUERY_ENTRY_COUNT);
-    maValueEdArr.push_back(m_xEdVal1.get());
-    maValueEdArr.push_back(m_xEdVal2.get());
-    maValueEdArr.push_back(m_xEdVal3.get());
-    maValueEdArr.push_back(m_xEdVal4.get());
-    maCondLbArr.reserve(QUERY_ENTRY_COUNT);
-    maCondLbArr.push_back(m_xLbCond1.get());
-    maCondLbArr.push_back(m_xLbCond2.get());
-    maCondLbArr.push_back(m_xLbCond3.get());
-    maCondLbArr.push_back(m_xLbCond4.get());
-    maConnLbArr.reserve(QUERY_ENTRY_COUNT);
-    maConnLbArr.push_back(m_xLbConnect1.get());
-    maConnLbArr.push_back(m_xLbConnect2.get());
-    maConnLbArr.push_back(m_xLbConnect3.get());
-    maConnLbArr.push_back(m_xLbConnect4.get());
-    maColorLbArr.reserve(QUERY_ENTRY_COUNT);
-    maColorLbArr.push_back(m_xLbColor1.get());
-    maColorLbArr.push_back(m_xLbColor2.get());
-    maColorLbArr.push_back(m_xLbColor3.get());
-    maColorLbArr.push_back(m_xLbColor4.get());
-    maRemoveBtnArr.reserve(QUERY_ENTRY_COUNT);
-    maRemoveBtnArr.push_back(m_xBtnRemove1.get());
-    maRemoveBtnArr.push_back(m_xBtnRemove2.get());
-    maRemoveBtnArr.push_back(m_xBtnRemove3.get());
-    maRemoveBtnArr.push_back(m_xBtnRemove4.get());
+    m_xBtnAddCondition->connect_clicked(LINK(this, ScFilterDlg, BtnAddConditionHdl));
+    maScrollToEndIdle.SetInvokeHandler(LINK(this, ScFilterDlg, ScrollToEndHdl));
 
     // Option initialization:
     pOptionsMgr.reset( new ScFilterOptionsMgr(
@@ -256,50 +245,29 @@ void ScFilterDlg::Init()
                             m_xFtDbAreaLabel.get(),
                             m_xFtDbArea.get(),
                             aStrUndefined ) );
-    // Read in field lists and select entries
+    // The filter stops at the first unused entry. So the dialog has one row for each entry before
+    // it, and at least one row, and the entries from it on are cleared.
+    size_t nRows = 0;
+    while (nRows < theQueryData.GetEntryCount() && theQueryData.GetEntry(nRows).bDoQuery)
+        ++nRows;
+    for (SCSIZE i = nRows; i < theQueryData.GetEntryCount(); ++i)
+        theQueryData.GetEntry(i).Clear();
+    while (maRows.size() < std::max<size_t>(nRows, 1))
+        AppendRow();
 
-    FillFieldLists();
-
-    for (size_t i = 0; i < QUERY_ENTRY_COUNT; ++i)
+    // Select the entries
+    for (size_t i = 0; i < maRows.size(); ++i)
     {
-        OUString aValStr;
-        size_t nCondPos = 0;
         size_t nFieldSelPos = 0;
 
-        maColorLbArr[i]->set_visible(false);
-
         ScQueryEntry& rEntry = theQueryData.GetEntry(i);
+        const bool bShowEntry = rEntry.bDoQuery;
         if ( rEntry.bDoQuery )
-        {
-            nCondPos = static_cast<size_t>(rEntry.eOp);
             nFieldSelPos = GetFieldSelPos( static_cast<SCCOL>(rEntry.nField) );
-            if (rEntry.IsQueryByEmpty())
-            {
-                aValStr = aStrEmpty;
-                maCondLbArr[i]->set_sensitive(false);
-            }
-            else if (rEntry.IsQueryByNonEmpty())
-            {
-                aValStr = aStrNotEmpty;
-                maCondLbArr[i]->set_sensitive(false);
-            }
-            else if (rEntry.IsQueryByTextColor() || rEntry.IsQueryByBackgroundColor())
-            {
-                nCondPos = maCondLbArr[i]->find_text(
-                    rEntry.IsQueryByTextColor() ? aStrFontColor : aStrBackgroundColor);
-                maValueEdArr[i]->set_visible(false);
-                maColorLbArr[i]->set_visible(true);
-                maColorLbArr[i]->set_sensitive(true);
-            }
-            else
-            {
-                const ScQueryEntry::Item& rItem = rEntry.GetQueryItem();
-                OUString aQueryStr = rItem.maString.getString();
-                SetValString(aQueryStr, rItem, aValStr);
-            }
-        }
         else if ( i == 0 )
         {
+            // The first condition starts with the column of the cell cursor and the default
+            // condition and value.
             nFieldSelPos = GetFieldSelPos(rViewData.GetCurX());
             rEntry.nField = nFieldSelPos ? (theQueryData.nCol1 +
                 static_cast<SCCOL>(nFieldSelPos) - 1) : static_cast<SCCOL>(0);
@@ -307,96 +275,28 @@ void ScFilterDlg::Init()
             if (maRefreshExceptQuery.size() < i + 1)
                 maRefreshExceptQuery.resize(i + 1, false);
             maRefreshExceptQuery[i] = true;
-
         }
-        maFieldLbArr[i]->set_active( nFieldSelPos );
-        maCondLbArr [i]->set_active( nCondPos );
-        maValueEdArr[i]->set_entry_text( aValStr );
-        maValueEdArr[i]->set_entry_completion(false);
-        maValueEdArr[i]->connect_changed( LINK( this, ScFilterDlg, ValModifyHdl ) );
-        UpdateValueList(i+1);
-        UpdateColorList(i+1);
+        FillRow(i, nFieldSelPos, bShowEntry);
     }
 
-    m_xScrollBar->connect_vadjustment_value_changed( LINK( this, ScFilterDlg, ScrollHdl ) );
-    m_xScrollBar->vadjustment_configure(0, 8, 1, 3, 4);
-    Size aSize(m_xContents->get_preferred_size());
-    m_xContents->set_size_request(aSize.Width(), aSize.Height());
-
-    m_xLbConnect1->hide();
     // Disable/Enable Logic:
-
-    (m_xLbField1->get_active() != 0)
-    && (m_xLbField2->get_active() != 0)
-        ? m_xLbConnect2->set_active( static_cast<sal_uInt16>(theQueryData.GetEntry(1).eConnect) )
-        : m_xLbConnect2->set_active(-1);
-
-    (m_xLbField2->get_active() != 0)
-    && (m_xLbField3->get_active() != 0)
-        ? m_xLbConnect3->set_active( static_cast<sal_uInt16>(theQueryData.GetEntry(2).eConnect) )
-        : m_xLbConnect3->set_active(-1);
-
-    (m_xLbField3->get_active() != 0)
-    && (m_xLbField4->get_active() != 0)
-        ? m_xLbConnect4->set_active( static_cast<sal_uInt16>(theQueryData.GetEntry(3).eConnect) )
-        : m_xLbConnect4->set_active(-1);
-    if ( m_xLbField1->get_active() == 0 )
+    for (size_t i = 1; i < maRows.size(); ++i)
     {
-        m_xLbConnect2->set_sensitive(false);
-        m_xLbField2->set_sensitive(false);
-        m_xLbCond2->set_sensitive(false);
-        m_xEdVal2->set_sensitive(false);
-        m_xLbColor2->set_sensitive(false);
-        m_xBtnRemove2->set_sensitive(false);
-    }
-    else if ( m_xLbConnect2->get_active() == -1 )
-    {
-        m_xLbField2->set_sensitive(false);
-        m_xLbCond2->set_sensitive(false);
-        m_xEdVal2->set_sensitive(false);
-        m_xLbColor2->set_sensitive(false);
-        m_xBtnRemove2->set_sensitive(false);
+        const bool bPrevFieldSet = maRows[i - 1]->m_xLbField->get_active() != 0;
+        if (bPrevFieldSet && maRows[i]->m_xLbField->get_active() != 0)
+            maRows[i]->m_xLbConnect->set_active(
+                static_cast<sal_uInt16>(theQueryData.GetEntry(i).eConnect));
+        else
+            maRows[i]->m_xLbConnect->set_active(-1);
+
+        if (!bPrevFieldSet)
+            maRows[i]->m_xLbConnect->set_sensitive(false);
+        if (!bPrevFieldSet || maRows[i]->m_xLbConnect->get_active() == -1)
+            SetRowSensitive(i, false);
     }
 
-    if ( m_xLbField2->get_active() == 0 )
-    {
-        m_xLbConnect3->set_sensitive(false);
-        m_xLbField3->set_sensitive(false);
-        m_xLbCond3->set_sensitive(false);
-        m_xEdVal3->set_sensitive(false);
-        m_xLbColor3->set_sensitive(false);
-        m_xBtnRemove3->set_sensitive(false);
-    }
-    else if ( m_xLbConnect3->get_active() == -1 )
-    {
-        m_xLbField3->set_sensitive(false);
-        m_xLbCond3->set_sensitive(false);
-        m_xEdVal3->set_sensitive(false);
-        m_xLbColor3->set_sensitive(false);
-        m_xBtnRemove3->set_sensitive(false);
-    }
-    if ( m_xLbField3->get_active() == 0 )
-    {
-        m_xLbConnect4->set_sensitive(false);
-        m_xLbField4->set_sensitive(false);
-        m_xLbCond4->set_sensitive(false);
-        m_xEdVal4->set_sensitive(false);
-        m_xLbColor4->set_sensitive(false);
-        m_xBtnRemove4->set_sensitive(false);
-    }
-    else if ( m_xLbConnect4->get_active() == -1 )
-    {
-        m_xLbField4->set_sensitive(false);
-        m_xLbCond4->set_sensitive(false);
-        m_xEdVal4->set_sensitive(false);
-        m_xLbColor4->set_sensitive(false);
-        m_xBtnRemove4->set_sensitive(false);
-    }
-
-    m_xEdVal1->set_entry_width_chars(10);
-    m_xEdVal2->set_entry_width_chars(10);
-    m_xEdVal3->set_entry_width_chars(10);
-    m_xEdVal4->set_entry_width_chars(10);
+    UpdateAddCondition();
+    UpdateConditionsHeight();
 
     if (rDoc.GetChangeTrack() != nullptr)
         m_xBtnCopyResult->set_sensitive(false);
@@ -436,21 +336,11 @@ void ScFilterDlg::SetActive()
     RefInputDone();
 }
 
-void ScFilterDlg::FillFieldLists()
+void ScFilterDlg::FillFieldList(weld::ComboBox& rField)
 {
-    m_xLbField1->freeze();
-    m_xLbField2->freeze();
-    m_xLbField3->freeze();
-    m_xLbField4->freeze();
-
-    m_xLbField1->clear();
-    m_xLbField2->clear();
-    m_xLbField3->clear();
-    m_xLbField4->clear();
-    m_xLbField1->append_text( aStrNone );
-    m_xLbField2->append_text( aStrNone );
-    m_xLbField3->append_text( aStrNone );
-    m_xLbField4->append_text( aStrNone );
+    rField.freeze();
+    rField.clear();
+    rField.append_text(aStrNone);
 
     OUString aFieldName;
     SCTAB   nTab        = nSrcTab;
@@ -466,32 +356,154 @@ void ScFilterDlg::FillFieldLists()
         {
             aFieldName = ScGlobal::ReplaceOrAppend( aStrColumn, u"%1", ScColToAlpha( col ));
         }
-        m_xLbField1->append_text( aFieldName );
-        m_xLbField2->append_text( aFieldName );
-        m_xLbField3->append_text( aFieldName );
-        m_xLbField4->append_text( aFieldName );
+        rField.append_text(aFieldName);
     }
 
-    m_xLbField4->thaw();
-    m_xLbField3->thaw();
-    m_xLbField2->thaw();
-    m_xLbField1->thaw();
+    rField.thaw();
+}
+
+void ScFilterDlg::AppendRow()
+{
+    const size_t nRow = maRows.size();
+    maRows.push_back(std::make_unique<ScFilterConditionRow>(m_xConditions.get(), nRow));
+    ScFilterConditionRow& rRow = *maRows.back();
+
+    rRow.m_xLbConnect->connect_changed(LINK(this, ScFilterDlg, ConnectSelectHdl));
+    rRow.m_xLbField->connect_changed(LINK(this, ScFilterDlg, FieldSelectHdl));
+    rRow.m_xLbCondition->connect_changed(LINK(this, ScFilterDlg, ConditionSelectHdl));
+    rRow.m_xEdValue->connect_changed(LINK(this, ScFilterDlg, ValModifyHdl));
+    rRow.m_xLbColor->connect_changed(LINK(this, ScFilterDlg, ColorSelectHdl));
+    rRow.m_xBtnRemove->connect_clicked(LINK(this, ScFilterDlg, BtnRemoveHdl));
+
+    FillFieldList(*rRow.m_xLbField);
+    rRow.m_xLbField->set_active(0);
+    rRow.m_xLbCondition->set_active(0);
+    ClearValueList(nRow + 1);
+
+    // A row shows the query entry with the same index.
+    if (theQueryData.GetEntryCount() < maRows.size())
+        theQueryData.Resize(maRows.size());
+}
+
+void ScFilterDlg::RemoveRowsFrom(size_t nRow)
+{
+    while (maRows.size() > nRow)
+        maRows.pop_back();
+    UpdateAddCondition();
+    UpdateConditionsHeight();
+}
+
+void ScFilterDlg::UpdateAddCondition()
+{
+    // A new condition joins the last one, so the last row needs a field first.
+    m_xBtnAddCondition->set_sensitive(maRows.back()->m_xLbField->get_active() > 0);
+}
+
+void ScFilterDlg::UpdateConditionsHeight()
+{
+    // The list shows up to this many rows and scrolls for the others.
+    constexpr size_t nVisibleRows = 5;
+    if (maRows.size() <= nVisibleRows)
+    {
+        // Without a vertical scroll bar the list takes the height of its rows and its frame.
+        m_xScrollBar->set_vpolicy(VclPolicyType::NEVER);
+        m_xScrollBar->set_size_request(-1, -1);
+    }
+    else if (m_xScrollBar->get_vpolicy() == VclPolicyType::NEVER)
+    {
+        // The list keeps the height that it has with the first rows only.
+        for (size_t i = nVisibleRows; i < maRows.size(); ++i)
+            maRows[i]->m_xRow->hide();
+        m_xScrollBar->set_size_request(-1, m_xScrollBar->get_preferred_size().Height());
+        for (size_t i = nVisibleRows; i < maRows.size(); ++i)
+            maRows[i]->m_xRow->show();
+        m_xScrollBar->set_vpolicy(VclPolicyType::AUTOMATIC);
+    }
+    // The dialog grows when its content needs more height, and otherwise keeps the size that the
+    // user gave it.
+    if (m_xDialog->get_visible()
+        && m_xDialog->get_preferred_size().Height() > m_xDialog->get_size().Height())
+        m_xDialog->resize_to_request();
+}
+
+size_t ScFilterDlg::FindRow(const weld::Widget& rWidget) const
+{
+    for (size_t i = 0; i < maRows.size(); ++i)
+    {
+        const ScFilterConditionRow& rRow = *maRows[i];
+        if (&rWidget == rRow.m_xLbConnect.get() || &rWidget == rRow.m_xLbField.get()
+            || &rWidget == rRow.m_xLbCondition.get() || &rWidget == rRow.m_xEdValue.get()
+            || &rWidget == rRow.m_xLbColor.get() || &rWidget == rRow.m_xBtnRemove.get())
+            return i;
+    }
+    assert(false && "widget is not in a condition row");
+    return 0;
+}
+
+void ScFilterDlg::SetRowSensitive(size_t nRow, bool bSensitive)
+{
+    maRows[nRow]->m_xLbField->set_sensitive(bSensitive);
+    maRows[nRow]->m_xLbCondition->set_sensitive(bSensitive);
+    maRows[nRow]->m_xEdValue->set_sensitive(bSensitive);
+    maRows[nRow]->m_xLbColor->set_sensitive(bSensitive);
+    // Every row after the first can be removed, even before its operator is chosen.
+    maRows[nRow]->m_xBtnRemove->set_sensitive(bSensitive || nRow > 0);
+}
+
+void ScFilterDlg::ClearFirstRow()
+{
+    theQueryData.GetEntry(0).Clear();
+    FillRow(0, 0, false);
+    SetRowSensitive(0, true);
+}
+
+void ScFilterDlg::ClearEntriesFrom(size_t nEntry)
+{
+    SCSIZE nCount = theQueryData.GetEntryCount();
+    if (maRefreshExceptQuery.size() < std::max<size_t>(nCount, nEntry) + 1)
+        maRefreshExceptQuery.resize(std::max<size_t>(nCount, nEntry) + 1, false);
+    for (SCSIZE i = nEntry; i < nCount; ++i)
+    {
+        ScQueryEntry& rEntry = theQueryData.GetEntry(i);
+        // The row of entry nEntry keeps its operator and condition, and its value box is empty,
+        // so the entry has no value either. A colour stays, because the colour list of the row
+        // selects it again. The entries after it have no row.
+        if (i == nEntry)
+        {
+            rEntry.bDoQuery = false;
+            rEntry.nField = static_cast<SCCOL>(0);
+            if (!rEntry.IsQueryByTextColor() && !rEntry.IsQueryByBackgroundColor())
+            {
+                rEntry.GetQueryItems().clear();
+                rEntry.GetQueryItems().emplace_back();
+            }
+        }
+        else
+            rEntry.Clear();
+        maRefreshExceptQuery[i] = false;
+    }
+    maRefreshExceptQuery[nEntry] = true;
 }
 
 void ScFilterDlg::UpdateValueList( size_t nList )
 {
     bool bCaseSens = m_xBtnCase->get_active();
 
-    if (nList > 0 && nList <= QUERY_ENTRY_COUNT)
+    if (nList > 0 && nList <= maRows.size())
     {
-        weld::ComboBox* pValList = maValueEdArr[nList-1];
-        const sal_Int32 nFieldSelPos = maFieldLbArr[nList-1]->get_active();
+        weld::ComboBox* pValList = maRows[nList-1]->m_xEdValue.get();
+        const sal_Int32 nFieldSelPos = maRows[nList-1]->m_xLbField->get_active();
         OUString aCurValue = pValList->get_active_text();
 
         std::unique_ptr<weld::WaitObject> xWaiter;
         std::vector<weld::ComboBoxEntry> aEntries;
         aEntries.emplace_back(aStrNotEmpty);
         aEntries.emplace_back(aStrEmpty);
+
+        // The row compares its value as a date when its column holds dates.
+        if (maHasDates.size() < nList)
+            maHasDates.resize(nList, false);
+        maHasDates[nList-1] = false;
 
         if (nFieldSelPos)
         {
@@ -500,13 +512,9 @@ void ScFilterDlg::UpdateValueList( size_t nList )
             EntryList* pList = nullptr;
             if (!m_EntryLists.count(nColumn))
             {
-                size_t nOffset = GetSliderPos();
                 SCTAB nTab       = nSrcTab;
                 SCROW nFirstRow = theQueryData.nRow1;
                 SCROW nLastRow   = theQueryData.nRow2;
-                if (maHasDates.size() < nOffset+nList)
-                    maHasDates.resize(nOffset+nList, false);
-                maHasDates[nOffset+nList-1] = false;
 
                 // first without the first line
                 std::pair<EntryListsMap::iterator, bool> r =
@@ -519,7 +527,6 @@ void ScFilterDlg::UpdateValueList( size_t nList )
                 rDoc.GetFilterEntriesArea(
                     nColumn, nFirstRow+1, nLastRow,
                     nTab, bCaseSens, pList->maFilterEntries);
-                maHasDates[nOffset+nList-1] = pList->maFilterEntries.mbHasDates;
 
                 // Entry for the first line
                 //! Entry (pHdrEntry) doesn't generate collection?
@@ -553,6 +560,7 @@ void ScFilterDlg::UpdateValueList( size_t nList )
                 pList = m_EntryLists[nColumn].get();
 
             assert(pList);
+            maHasDates[nList-1] = pList->maFilterEntries.mbHasDates;
 
             for (const auto& rEntry : pList->maFilterEntries)
                 aEntries.emplace_back(rEntry.GetString());
@@ -568,10 +576,10 @@ void ScFilterDlg::UpdateHdrInValueList( size_t nList )
 {
     //! GetText / SetText ??
 
-    if (nList == 0 || nList > QUERY_ENTRY_COUNT)
+    if (nList == 0 || nList > maRows.size())
         return;
 
-    size_t nFieldSelPos = maFieldLbArr[nList-1]->get_active();
+    size_t nFieldSelPos = maRows[nList-1]->m_xLbField->get_active();
     if (!nFieldSelPos)
         return;
 
@@ -586,7 +594,7 @@ void ScFilterDlg::UpdateHdrInValueList( size_t nList )
     if (nPos == INVALID_HEADER_POS)
         return;
 
-    weld::ComboBox* pValList = maValueEdArr[nList-1];
+    weld::ComboBox* pValList = maRows[nList-1]->m_xEdValue.get();
     int nListPos = nPos + 2;                 // for "empty" and "non-empty"
 
     const ScTypedStrData& rHdrEntry = m_EntryLists[nColumn]->maFilterEntries.maStrData[nPos];
@@ -609,9 +617,9 @@ void ScFilterDlg::UpdateHdrInValueList( size_t nList )
 
 void ScFilterDlg::ClearValueList( size_t nList )
 {
-    if (nList > 0 && nList <= QUERY_ENTRY_COUNT)
+    if (nList > 0 && nList <= maRows.size())
     {
-        weld::ComboBox* pValList = maValueEdArr[nList-1];
+        weld::ComboBox* pValList = maRows[nList-1]->m_xEdValue.get();
         pValList->clear();
         pValList->append_text( aStrNotEmpty );
         pValList->append_text( aStrEmpty );
@@ -621,12 +629,12 @@ void ScFilterDlg::ClearValueList( size_t nList )
 
 void ScFilterDlg::UpdateColorList(size_t nList)
 {
-    if (nList <= 0 || nList > QUERY_ENTRY_COUNT)
+    if (nList <= 0 || nList > maRows.size())
         return;
 
     size_t nPos = nList - 1;
     ScQueryEntry& rEntry = theQueryData.GetEntry(nPos);
-    const sal_Int32 nFieldSelPos = maFieldLbArr[nPos]->get_active();
+    const sal_Int32 nFieldSelPos = maRows[nPos]->m_xLbField->get_active();
     if (!nFieldSelPos)
         return;
 
@@ -636,7 +644,7 @@ void ScFilterDlg::UpdateColorList(size_t nList)
         return;
 
     std::set<Color> aColors;
-    OUString sSelectedCondition = maCondLbArr[nPos]->get_active_text();
+    OUString sSelectedCondition = maRows[nPos]->m_xLbCondition->get_active_text();
     if (sSelectedCondition == aStrFontColor)
         aColors = pList->maFilterEntries.getTextColors();
     else if (sSelectedCondition == aStrBackgroundColor)
@@ -644,7 +652,7 @@ void ScFilterDlg::UpdateColorList(size_t nList)
     else
         return;
 
-    maColorLbArr[nPos]->clear();
+    maRows[nPos]->m_xLbColor->clear();
     for (const auto& rColor : aColors)
     {
         OUString sId = rColor.AsRGBHexString();
@@ -653,11 +661,11 @@ void ScFilterDlg::UpdateColorList(size_t nList)
             OUString sText = sSelectedCondition == aStrFontColor
                                  ? ScResId(SCSTR_FILTER_AUTOMATIC_COLOR)
                                  : ScResId(SCSTR_FILTER_NO_FILL);
-            maColorLbArr[nPos]->append(sId, sText);
+            maRows[nPos]->m_xLbColor->append(sId, sText);
         }
         else
         {
-            maColorLbArr[nPos]->append(sId, OUString(), *lcl_getColorImage(rColor));
+            maRows[nPos]->m_xLbColor->append(sId, OUString(), *lcl_getColorImage(rColor));
         }
 
         const auto& rItem = rEntry.GetQueryItem();
@@ -666,7 +674,7 @@ void ScFilterDlg::UpdateColorList(size_t nList)
                 || (sSelectedCondition == aStrBackgroundColor
                     && rItem.meType == ScQueryEntry::ByBackgroundColor)))
         {
-            maColorLbArr[nPos]->set_active_id(sId);
+            maRows[nPos]->m_xLbColor->set_active_id(sId);
         }
     }
 }
@@ -733,60 +741,10 @@ IMPL_LINK( ScFilterDlg, BtnClearHdl, weld::Button&, rBtn, void )
     if ( &rBtn != m_xBtnClear.get() )
         return;
 
-    // scroll to the top
-    m_xScrollBar->vadjustment_set_value(0);
-    size_t nOffset = 0;
-    RefreshEditRow( nOffset);
-
-    // clear all conditions
-    m_xLbConnect1->set_active(-1);
-    m_xLbConnect2->set_active(-1);
-    m_xLbConnect3->set_active(-1);
-    m_xLbConnect4->set_active(-1);
-    m_xLbField1->set_active(0);
-    m_xLbField2->set_active(0);
-    m_xLbField3->set_active(0);
-    m_xLbField4->set_active(0);
-    m_xLbCond1->set_active(0);
-    m_xLbCond2->set_active(0);
-    m_xLbCond3->set_active(0);
-    m_xLbCond4->set_active(0);
-    ClearValueList( 1 );
-    ClearValueList( 2 );
-    ClearValueList( 3 );
-    ClearValueList( 4 );
-
-    // disable fields for second row onward
-    m_xLbConnect2->set_sensitive(false);
-    m_xLbConnect3->set_sensitive(false);
-    m_xLbConnect4->set_sensitive(false);
-    m_xLbField2->set_sensitive(false);
-    m_xLbField3->set_sensitive(false);
-    m_xLbField4->set_sensitive(false);
-    m_xLbCond2->set_sensitive(false);
-    m_xLbCond3->set_sensitive(false);
-    m_xLbCond4->set_sensitive(false);
-    m_xEdVal2->set_sensitive(false);
-    m_xEdVal3->set_sensitive(false);
-    m_xEdVal4->set_sensitive(false);
-    m_xLbColor2->set_sensitive(false);
-    m_xLbColor3->set_sensitive(false);
-    m_xLbColor4->set_sensitive(false);
-    m_xBtnRemove2->set_sensitive(false);
-    m_xBtnRemove3->set_sensitive(false);
-    m_xBtnRemove4->set_sensitive(false);
-
-    // clear query data objects
-    SCSIZE nCount = theQueryData.GetEntryCount();
-    if (maRefreshExceptQuery.size() < nCount + 1)
-        maRefreshExceptQuery.resize(nCount + 1, false);
-    for (SCSIZE i = 0; i < nCount; ++i)
-    {
-        theQueryData.GetEntry(i).bDoQuery = false;
-        maRefreshExceptQuery[i] = false;
-        theQueryData.GetEntry(i).nField = static_cast<SCCOL>(0);
-    }
-    maRefreshExceptQuery[0] = true;
+    RemoveRowsFrom(1);
+    ClearEntriesFrom(0);
+    ClearFirstRow();
+    UpdateAddCondition();
 }
 
 IMPL_LINK( ScFilterDlg, EndDlgHdl, weld::Button&, rBtn, void )
@@ -850,76 +808,81 @@ IMPL_LINK( ScFilterDlg, TimeOutHdl, Timer*, _pTimer, void )
         pTimer->Start();
 }
 
-IMPL_LINK(ScFilterDlg, LbSelectHdl, weld::ComboBox&, rLb, void)
+IMPL_LINK(ScFilterDlg, ConnectSelectHdl, weld::ComboBox&, rLb, void)
 {
-    /*
-     * Handle enable/disable logic depending on which ListBox was selected
-     */
-    const size_t nOffset = GetSliderPos();
-    for (size_t nRow = 0; nRow < QUERY_ENTRY_COUNT; ++nRow)
+    const size_t nRow = FindRow(rLb);
+
+    SetRowSensitive(nRow, true);
+    // The values Empty and Not Empty go with the condition = only.
+    const OUString aValue = maRows[nRow]->m_xEdValue->get_active_text();
+    if (aValue == aStrEmpty || aValue == aStrNotEmpty)
+        maRows[nRow]->m_xLbCondition->set_sensitive(false);
+
+    theQueryData.GetEntry(nRow).eConnect = static_cast<ScQueryConnect>(rLb.get_active());
+    if (maRefreshExceptQuery.size() < nRow + 1)
+        maRefreshExceptQuery.resize(nRow + 1, false);
+    maRefreshExceptQuery[nRow] = true;
+}
+
+IMPL_LINK(ScFilterDlg, FieldSelectHdl, weld::ComboBox&, rLb, void)
+{
+    const size_t nRow = FindRow(rLb);
+
+    const sal_Int32 nField = rLb.get_active();
+    if (nField == 0)
     {
-        const size_t nQE = nRow + nOffset;
+        // tdf#82008 - remove a single query entry and keep the following criteria
+        RemoveQueryEntry(nRow, false);
+        return;
+    }
 
-        if (&rLb == maConnLbArr[nRow])
-        {
-            maFieldLbArr[nRow]->set_sensitive(true);
-            maCondLbArr[nRow]->set_sensitive(true);
-            maValueEdArr[nRow]->set_sensitive(true);
-            maRemoveBtnArr[nRow]->set_sensitive(true);
+    UpdateValueList(nRow + 1);
+    UpdateColorList(nRow + 1);
+    if (nRow + 1 < maRows.size())
+        maRows[nRow + 1]->m_xLbConnect->set_sensitive(true);
+    UpdateAddCondition();
+    ScQueryEntry& rEntry = theQueryData.GetEntry(nRow);
+    rEntry.bDoQuery = true;
+    rEntry.nField = theQueryData.nCol1 + static_cast<SCCOL>(nField) - 1;
+}
 
-            theQueryData.GetEntry(nQE).eConnect = static_cast<ScQueryConnect>(rLb.get_active());
-            if (maRefreshExceptQuery.size() < nQE + 1)
-                maRefreshExceptQuery.resize(nQE + 1, false);
-            maRefreshExceptQuery[nQE] = true;
-            return;
-        }
+IMPL_LINK(ScFilterDlg, ConditionSelectHdl, weld::ComboBox&, rLb, void)
+{
+    const size_t nRow = FindRow(rLb);
 
-        if (&rLb == maFieldLbArr[nRow])
-        {
-            const sal_Int32 nField = rLb.get_active();
-            if (nField == 0)
-            {
-                // tdf#82008 - remove a single query entry and keep the following criteria
-                RemoveQueryEntry(nQE, nOffset);
-                return;
-            }
+    ScQueryOp eOp;
+    bool bEnableColorLb = false;
+    if (rLb.get_active_text() == aStrFontColor || rLb.get_active_text() == aStrBackgroundColor)
+    {
+        bEnableColorLb = true;
+        eOp = SC_EQUAL;
+    }
+    else
+    {
+        eOp = static_cast<ScQueryOp>(rLb.get_active());
+    }
 
-            UpdateValueList(nRow + 1);
-            UpdateColorList(nRow + 1);
-            if (nRow + 1 < QUERY_ENTRY_COUNT)
-                maConnLbArr[nRow + 1]->set_sensitive(true);
+    maRows[nRow]->m_xLbColor->set_visible(bEnableColorLb);
+    maRows[nRow]->m_xLbColor->set_sensitive(bEnableColorLb);
+    maRows[nRow]->m_xEdValue->set_visible(!bEnableColorLb);
+    UpdateColorList(nRow + 1);
 
-            ScQueryEntry& rEntry = theQueryData.GetEntry(nQE);
-            rEntry.bDoQuery = true;
-            rEntry.nField = theQueryData.nCol1 + static_cast<SCCOL>(nField) - 1;
-            return;
-        }
+    theQueryData.GetEntry(nRow).eOp = eOp;
+}
 
-        if (&rLb == maCondLbArr[nRow])
-        {
-            const OUString aCond = rLb.get_active_text();
-            const bool bByColor = aCond == aStrFontColor || aCond == aStrBackgroundColor;
+IMPL_LINK(ScFilterDlg, ColorSelectHdl, weld::ComboBox&, rLb, void)
+{
+    const size_t nRow = FindRow(rLb);
 
-            maColorLbArr[nRow]->set_visible(bByColor);
-            maColorLbArr[nRow]->set_sensitive(bByColor);
-            maValueEdArr[nRow]->set_visible(!bByColor);
-            UpdateColorList(nRow + 1);
-
-            theQueryData.GetEntry(nQE).eOp
-                = bByColor ? SC_EQUAL : static_cast<ScQueryOp>(rLb.get_active());
-            return;
-        }
-
-        if (&rLb == maColorLbArr[nRow])
-        {
-            ScQueryEntry& rEntry = theQueryData.GetEntry(nQE);
-            const Color aColor = Color::STRtoRGB(rLb.get_active_id());
-            if (maCondLbArr[nRow]->get_active_text() == aStrFontColor)
-                rEntry.SetQueryByTextColor(aColor);
-            else if (maCondLbArr[nRow]->get_active_text() == aStrBackgroundColor)
-                rEntry.SetQueryByBackgroundColor(aColor);
-            return;
-        }
+    ScQueryEntry& rEntry = theQueryData.GetEntry(nRow);
+    Color aColor = Color::STRtoRGB(rLb.get_active_id());
+    if (maRows[nRow]->m_xLbCondition->get_active_text() == aStrFontColor)
+    {
+        rEntry.SetQueryByTextColor(aColor);
+    }
+    else if (maRows[nRow]->m_xLbCondition->get_active_text() == aStrBackgroundColor)
+    {
+        rEntry.SetQueryByBackgroundColor(aColor);
     }
 }
 
@@ -933,66 +896,33 @@ IMPL_LINK( ScFilterDlg, CheckBoxHdl, weld::Toggleable&, rBox, void )
 
     if ( &rBox == m_xBtnHeader.get() )              // Field list and value list
     {
-        const sal_Int32 nCurSel1 = m_xLbField1->get_active();
-        const sal_Int32 nCurSel2 = m_xLbField2->get_active();
-        const sal_Int32 nCurSel3 = m_xLbField3->get_active();
-        const sal_Int32 nCurSel4 = m_xLbField4->get_active();
-        FillFieldLists();
-        m_xLbField1->set_active( nCurSel1 );
-        m_xLbField2->set_active( nCurSel2 );
-        m_xLbField3->set_active( nCurSel3 );
-        m_xLbField4->set_active( nCurSel4 );
-
-        UpdateHdrInValueList( 1 );
-        UpdateHdrInValueList( 2 );
-        UpdateHdrInValueList( 3 );
-        UpdateHdrInValueList( 4 );
+        for (size_t i = 0; i < maRows.size(); ++i)
+        {
+            weld::ComboBox& rField = *maRows[i]->m_xLbField;
+            const sal_Int32 nCurrentSelection = rField.get_active();
+            FillFieldList(rField);
+            rField.set_active(nCurrentSelection);
+            UpdateHdrInValueList(i + 1);
+        }
     }
 
     if ( &rBox != m_xBtnCase.get() )            // Complete value list
         return;
 
     m_EntryLists.clear();
-    UpdateValueList( 1 );       // current text is recorded
-    UpdateValueList( 2 );
-    UpdateValueList( 3 );
-    UpdateValueList( 4 );
-
-    UpdateColorList( 1 );
-    UpdateColorList( 2 );
-    UpdateColorList( 3 );
-    UpdateColorList( 4 );
+    for (size_t i = 1; i <= maRows.size(); ++i)
+    {
+        UpdateValueList(i); // current text is recorded
+        UpdateColorList(i);
+    }
 }
 
 IMPL_LINK( ScFilterDlg, ValModifyHdl, weld::ComboBox&, rEd, void )
 {
-    size_t nOffset = GetSliderPos();
-    size_t i = 0;
-    size_t nQE = i + nOffset;
+    const size_t nRow = FindRow(rEd);
     OUString aStrVal = rEd.get_active_text();
-    weld::ComboBox*  pLbCond   = m_xLbCond1.get();
-    weld::ComboBox*  pLbField  = m_xLbField1.get();
-    if ( &rEd == m_xEdVal2.get() )
-    {
-        pLbCond  = m_xLbCond2.get();
-        pLbField = m_xLbField2.get();
-        i=1;
-        nQE=i+nOffset;
-    }
-    if ( &rEd == m_xEdVal3.get() )
-    {
-        pLbCond = m_xLbCond3.get();
-        pLbField = m_xLbField3.get();
-        i=2;
-        nQE=i+nOffset;
-    }
-    if ( &rEd == m_xEdVal4.get() )
-    {
-        pLbCond = m_xLbCond4.get();
-        pLbField = m_xLbField4.get();
-        i=3;
-        nQE=i+nOffset;
-    }
+    weld::ComboBox* pLbCond = maRows[nRow]->m_xLbCondition.get();
+    weld::ComboBox* pLbField = maRows[nRow]->m_xLbField.get();
 
     if ( aStrEmpty == aStrVal || aStrNotEmpty == aStrVal )
     {
@@ -1002,17 +932,17 @@ IMPL_LINK( ScFilterDlg, ValModifyHdl, weld::ComboBox&, rEd, void )
     else
         pLbCond->set_sensitive(true);
 
-    if (maHasDates.size() < nQE + 1)
-        maHasDates.resize(nQE + 1, false);
-    if (maRefreshExceptQuery.size() < nQE + 1)
-        maRefreshExceptQuery.resize(nQE + 1, false);
+    if (maHasDates.size() < nRow + 1)
+        maHasDates.resize(nRow + 1, false);
+    if (maRefreshExceptQuery.size() < nRow + 1)
+        maRefreshExceptQuery.resize(nRow + 1, false);
 
-    ScQueryEntry& rEntry = theQueryData.GetEntry( nQE );
+    ScQueryEntry& rEntry = theQueryData.GetEntry( nRow );
     ScQueryEntry::Item& rItem = rEntry.GetQueryItem();
     bool bDoThis = (pLbField->get_active() != 0);
     rEntry.bDoQuery = bDoThis;
 
-    if ( !(rEntry.bDoQuery || maRefreshExceptQuery[nQE]) )
+    if ( !(rEntry.bDoQuery || maRefreshExceptQuery[nRow]) )
         return;
 
     bool bByEmptyOrNotByEmpty = false;
@@ -1043,26 +973,17 @@ IMPL_LINK( ScFilterDlg, ValModifyHdl, weld::ComboBox&, rEd, void )
 
     ScQueryOp eOp  = static_cast<ScQueryOp>(pLbCond->get_active());
     rEntry.eOp     = eOp;
-    if (maHasDates[nQE] && !bByEmptyOrNotByEmpty)
+    if (maHasDates[nRow] && !bByEmptyOrNotByEmpty)
         rItem.meType = ScQueryEntry::ByDate;
 }
 
 IMPL_LINK( ScFilterDlg, BtnRemoveHdl, weld::Button&, rBtn, void )
 {
-    // Calculate the row to delete
-    sal_uInt16 nOffset = GetSliderPos();
-    int nButtonIndex = 0;
-    if ( &rBtn == m_xBtnRemove2.get() )
-        nButtonIndex = 1;
-    if ( &rBtn == m_xBtnRemove3.get() )
-        nButtonIndex = 2;
-    if ( &rBtn == m_xBtnRemove4.get() )
-        nButtonIndex = 3;
     // tdf#82008 - remove a single query entry and keep the following criteria
-    RemoveQueryEntry(nOffset + nButtonIndex, nOffset);
+    RemoveQueryEntry(FindRow(rBtn), true);
 }
 
-void ScFilterDlg::RemoveQueryEntry(SCSIZE nRowToDelete, size_t nOffset)
+void ScFilterDlg::RemoveQueryEntry(SCSIZE nRowToDelete, bool bRemoveLastRow)
 {
     // Check that the index is sensible
     SCSIZE nCount = theQueryData.GetEntryCount();
@@ -1076,37 +997,16 @@ void ScFilterDlg::RemoveQueryEntry(SCSIZE nRowToDelete, size_t nOffset)
     if (maRefreshExceptQuery.size() < nCount + 1)
         maRefreshExceptQuery.resize(nCount + 1, false);
 
-    // Move all the subsequent rows back one position;
-    // also find the last row, which we will delete
-    SCSIZE nRowToClear = nCount-1;
-    for (SCSIZE i = nRowToDelete; i < nCount-1; ++i)
+    // Each row shows the query entry with the same index. The entries after the removed one move
+    // up by one, unused ones too, and the entry of the last row is cleared.
+    const SCSIZE nLastRow = std::min<SCSIZE>(maRows.size(), nCount) - 1;
+    for (SCSIZE i = nRowToDelete; i < nLastRow; ++i)
     {
-        if (theQueryData.GetEntry(i+1).bDoQuery)
-        {
-            theQueryData.GetEntry(i) = theQueryData.GetEntry(i+1);
-        }
-        else
-        {
-            nRowToClear = i;
-            break;
-        }
+        theQueryData.GetEntry(i) = theQueryData.GetEntry(i + 1);
+        maRefreshExceptQuery[i] = maRefreshExceptQuery[i + 1];
     }
-
-    // If the next row is being edited, but not confirmed, move it back
-    // one position
-    if (nRowToClear < nCount-1  &&  maRefreshExceptQuery[nRowToClear+1])
-    {
-        theQueryData.GetEntry(nRowToClear) = theQueryData.GetEntry(nRowToClear+1);
-        maRefreshExceptQuery[nRowToClear] = true;
-        maRefreshExceptQuery[nRowToClear+1] = false;
-    }
-    else
-    {
-        // Remove the very last one, since everything has moved back
-        theQueryData.GetEntry(nRowToClear).bDoQuery = false;
-        theQueryData.GetEntry(nRowToClear).nField =  static_cast<SCCOL>(0);
-        maRefreshExceptQuery[nRowToClear] = false;
-    }
+    theQueryData.GetEntry(nLastRow).Clear();
+    maRefreshExceptQuery[nLastRow] = false;
 
     // Always enable the very first row
     if (!theQueryData.GetEntry(0).bDoQuery)
@@ -1114,155 +1014,133 @@ void ScFilterDlg::RemoveQueryEntry(SCSIZE nRowToDelete, size_t nOffset)
         maRefreshExceptQuery[0] = true;
     }
 
+    // The conditions after the removed one moved up by one, so the last row can go. Otherwise
+    // the last row stays with an unused entry.
+    if (bRemoveLastRow && maRows.size() > 1)
+        RemoveRowsFrom(maRows.size() - 1);
+
     // Refresh the UI
-    RefreshEditRow( nOffset );
+    RefreshRows();
 
     // Special handling if the very first row was cleared
     if (!theQueryData.GetEntry(0).bDoQuery)
+        ClearFirstRow();
+    UpdateAddCondition();
+}
+
+IMPL_LINK_NOARG(ScFilterDlg, BtnAddConditionHdl, weld::Button&, void)
+{
+    AppendRow();
+    const size_t nRow = maRows.size() - 1;
+
+    // The new row shows the default condition and an empty value, and its query entry holds
+    // the same. The entry stays unused until its operator is chosen.
+    theQueryData.GetEntry(nRow).Clear();
+    if (maRefreshExceptQuery.size() < nRow + 1)
+        maRefreshExceptQuery.resize(nRow + 1, false);
+    maRefreshExceptQuery[nRow] = false;
+
+    maRows[nRow]->m_xLbConnect->set_active(-1);
+    SetRowSensitive(nRow, false);
+    UpdateAddCondition();
+    UpdateConditionsHeight();
+    // The operator is the first choice of the new condition, so it gets the keyboard focus. Add
+    // Condition stays disabled until the condition has its field.
+    maRows[nRow]->m_xLbConnect->grab_focus();
+
+    // The new row is the last one in the list. The list has its new height only after the next
+    // layout, so the list scrolls to its end when the main loop is idle.
+    maScrollToEndIdle.Start();
+}
+
+IMPL_LINK_NOARG(ScFilterDlg, ScrollToEndHdl, Timer*, void)
+{
+    m_xScrollBar->vadjustment_set_value(m_xScrollBar->vadjustment_get_upper());
+}
+
+void ScFilterDlg::RefreshRows()
+{
+    for (size_t i = 0; i < maRows.size(); ++i)
     {
-        m_xLbConnect1->set_active(-1);
-        m_xLbField1->set_active(0);
-        m_xLbField1->set_sensitive(true);
-        m_xLbCond1->set_active(0);
-        m_xLbCond1->set_sensitive(true);
-        ClearValueList(1);
-    }
-}
-
-IMPL_LINK_NOARG(ScFilterDlg, ScrollHdl, weld::ScrolledWindow&, void)
-{
-    SliderMoved();
-}
-
-void ScFilterDlg::SliderMoved()
-{
-    size_t nOffset = GetSliderPos();
-    RefreshEditRow( nOffset);
-}
-
-size_t ScFilterDlg::GetSliderPos() const
-{
-    return static_cast<size_t>(m_xScrollBar->vadjustment_get_value());
-}
-
-void ScFilterDlg::RefreshEditRow( size_t nOffset )
-{
-    if (nOffset==0)
-        maConnLbArr[0]->hide();
-    else
-        maConnLbArr[0]->show();
-
-    for (size_t i = 0; i < QUERY_ENTRY_COUNT; ++i)
-    {
-        OUString aValStr;
-        size_t nCondPos = 0;
         size_t nFieldSelPos = 0;
-        size_t nQE = i + nOffset;
 
-        maColorLbArr[i]->set_visible(false);
+        if (maRefreshExceptQuery.size() < i + 2)
+            maRefreshExceptQuery.resize(i + 2, false);
 
-        if (maRefreshExceptQuery.size() < nQE + 1)
-            maRefreshExceptQuery.resize(nQE + 1, false);
-
-        ScQueryEntry& rEntry = theQueryData.GetEntry( nQE);
-        if ( rEntry.bDoQuery || maRefreshExceptQuery[nQE] )
+        ScQueryEntry& rEntry = theQueryData.GetEntry(i);
+        const bool bShowEntry = rEntry.bDoQuery || maRefreshExceptQuery[i];
+        if (bShowEntry)
         {
-            nCondPos = static_cast<size_t>(rEntry.eOp);
             if(rEntry.bDoQuery)
                nFieldSelPos = GetFieldSelPos( static_cast<SCCOL>(rEntry.nField) );
 
-            const ScQueryEntry::Item& rItem = rEntry.GetQueryItem();
-            OUString aQueryStr = rItem.maString.getString();
-            if (rEntry.IsQueryByEmpty())
-            {
-                aValStr = aStrEmpty;
-                maCondLbArr[i]->set_sensitive(false);
-            }
-            else if (rEntry.IsQueryByNonEmpty())
-            {
-                aValStr = aStrNotEmpty;
-                maCondLbArr[i]->set_sensitive(false);
-            }
-            else if (rEntry.IsQueryByTextColor() || rEntry.IsQueryByBackgroundColor())
-            {
-                nCondPos = maCondLbArr[i]->find_text(
-                    rEntry.IsQueryByTextColor() ? aStrFontColor : aStrBackgroundColor);
+            maRows[i]->m_xLbField->set_sensitive(true);
+            maRows[i]->m_xEdValue->set_sensitive(true);
+            maRows[i]->m_xBtnRemove->set_sensitive(true);
 
-                maValueEdArr[i]->set_visible(false);
-                maColorLbArr[i]->set_visible(true);
-                maColorLbArr[i]->set_sensitive(true);
-            }
-            else
+            if (i + 1 < maRows.size())
             {
-                SetValString(aQueryStr, rItem, aValStr);
-                maCondLbArr[i]->set_sensitive(true);
-            }
-            maFieldLbArr[i]->set_sensitive(true);
-            maValueEdArr[i]->set_sensitive(true);
-            maRemoveBtnArr[i]->set_sensitive(true);
-
-            if (nOffset==0)
-            {
-                if (i<3)
-                {
-                    if(rEntry.bDoQuery)
-                        maConnLbArr[i+1]->set_sensitive(true);
-                    else
-                        maConnLbArr[i+1]->set_sensitive(false);
-                    size_t nQENext = nQE + 1;
-                    if (maRefreshExceptQuery.size() < nQENext + 1)
-                        maRefreshExceptQuery.resize(nQENext + 1, false);
-                    if (theQueryData.GetEntry(nQENext).bDoQuery || maRefreshExceptQuery[nQENext])
-                        maConnLbArr[i+1]->set_active( static_cast<sal_uInt16>(theQueryData.GetEntry(nQENext).eConnect) );
-                    else
-                        maConnLbArr[i+1]->set_active(-1);
-                }
-            }
-            else
-            {
-                if(theQueryData.GetEntry( nQE-1).bDoQuery)
-                    maConnLbArr[i]->set_sensitive(true);
+                maRows[i + 1]->m_xLbConnect->set_sensitive(rEntry.bDoQuery);
+                const ScQueryEntry& rNext = theQueryData.GetEntry(i + 1);
+                if (rNext.bDoQuery || maRefreshExceptQuery[i + 1])
+                    maRows[i + 1]->m_xLbConnect->set_active(
+                        static_cast<sal_uInt16>(rNext.eConnect));
                 else
-                    maConnLbArr[i]->set_sensitive(false);
-
-                if (maRefreshExceptQuery.size() < nQE + 1)
-                    maRefreshExceptQuery.resize(nQE + 1, false);
-                if(rEntry.bDoQuery || maRefreshExceptQuery[nQE])
-                    maConnLbArr[i]->set_active( static_cast<sal_uInt16>(rEntry.eConnect) );
-                else
-                    maConnLbArr[i]->set_active(-1);
+                    maRows[i + 1]->m_xLbConnect->set_active(-1);
             }
-
         }
         else
         {
-            if (nOffset==0)
+            if (i + 1 < maRows.size())
             {
-                if(i<3)
-                {
-                    maConnLbArr[i+1]->set_active(-1);
-                    maConnLbArr[i+1]->set_sensitive(false);
-                }
+                maRows[i + 1]->m_xLbConnect->set_active(-1);
+                maRows[i + 1]->m_xLbConnect->set_sensitive(false);
             }
-            else
-            {
-                if(theQueryData.GetEntry( nQE-1).bDoQuery)
-                    maConnLbArr[i]->set_sensitive(true);
-                else
-                    maConnLbArr[i]->set_sensitive(false);
-                maConnLbArr[i]->set_active(-1);
-            }
-            maFieldLbArr[i]->set_sensitive(false);
-            maCondLbArr[i]->set_sensitive(false);
-            maValueEdArr[i]->set_sensitive(false);
-            maRemoveBtnArr[i]->set_sensitive(false);
+            SetRowSensitive(i, false);
         }
-        maFieldLbArr[i]->set_active( nFieldSelPos );
-        maCondLbArr [i]->set_active( nCondPos );
-        maValueEdArr[i]->set_entry_text( aValStr );
-        UpdateValueList(i+1);
-        UpdateColorList(i+1);
+        FillRow(i, nFieldSelPos, bShowEntry);
     }
+}
+
+void ScFilterDlg::FillRow(size_t nRow, size_t nFieldSelPos, bool bShowEntry)
+{
+    ScFilterConditionRow& rRow = *maRows[nRow];
+    OUString aValueText;
+    size_t nConditionPos = 0;
+
+    rRow.m_xLbColor->set_visible(false);
+    rRow.m_xEdValue->set_visible(true);
+
+    if (bShowEntry)
+    {
+        const ScQueryEntry& rEntry = theQueryData.GetEntry(nRow);
+        nConditionPos = static_cast<size_t>(rEntry.eOp);
+        // The values Empty and Not Empty go with the condition = only.
+        rRow.m_xLbCondition->set_sensitive(!rEntry.IsQueryByEmpty() && !rEntry.IsQueryByNonEmpty());
+        if (rEntry.IsQueryByEmpty())
+            aValueText = aStrEmpty;
+        else if (rEntry.IsQueryByNonEmpty())
+            aValueText = aStrNotEmpty;
+        else if (rEntry.IsQueryByTextColor() || rEntry.IsQueryByBackgroundColor())
+        {
+            nConditionPos = rRow.m_xLbCondition->find_text(
+                rEntry.IsQueryByTextColor() ? aStrFontColor : aStrBackgroundColor);
+            rRow.m_xEdValue->set_visible(false);
+            rRow.m_xLbColor->set_visible(true);
+            rRow.m_xLbColor->set_sensitive(true);
+        }
+        else
+        {
+            const ScQueryEntry::Item& rItem = rEntry.GetQueryItem();
+            SetValString(rItem.maString.getString(), rItem, aValueText);
+        }
+    }
+
+    rRow.m_xLbField->set_active(nFieldSelPos);
+    rRow.m_xLbCondition->set_active(nConditionPos);
+    rRow.m_xEdValue->set_entry_text(aValueText);
+    UpdateValueList(nRow + 1);
+    UpdateColorList(nRow + 1);
 }
 
 void ScFilterDlg::SetValString( const OUString& rQueryStr, const ScQueryEntry::Item& rItem,
