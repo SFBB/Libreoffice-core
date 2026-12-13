@@ -3519,7 +3519,7 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf168251)
         auto pAction = xMetaFile->GetAction(nAction);
         if (pAction->GetType() == MetaActionType::TEXTARRAY)
         {
-            if (++nLine < 6)
+            if (++nLine < 7)
                 continue;
 
             auto pTextArrayAction = static_cast<MetaTextArrayAction*>(pAction);
@@ -3985,6 +3985,112 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf169168_hyphen)
             CPPUNIT_ASSERT_GREATER(sal_Int32(4100), sal_Int32(nX));
 
             break;
+        }
+    }
+}
+
+CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf174841)
+{
+    uno::Reference<linguistic2::XHyphenator> xHyphenator = LinguMgr::GetHyphenator();
+    if (!xHyphenator->hasLocale(lang::Locale(u"en"_ustr, u"US"_ustr, OUString())))
+        return;
+
+    createSwDoc("tdf174841.fodt");
+    // Ensure that all text portions are calculated before testing.
+    SwDocShell* pShell = getSwDocShell();
+
+    // Dump the rendering of the first page as an XML file.
+    std::shared_ptr<GDIMetaFile> xMetaFile = pShell->GetPreviewMetaFile();
+    MetafileXmlDump dumper;
+
+    xmlDocUniquePtr pXmlDoc = dumpAndParse(dumper, *xMetaFile);
+    CPPUNIT_ASSERT(pXmlDoc);
+
+    // Find the text array action for the second non-empty (shrunk) line etc.
+    int nArray = 0;
+    for (size_t nAction = 0; nAction < xMetaFile->GetActionSize(); nAction++)
+    {
+        auto pAction = xMetaFile->GetAction(nAction);
+
+        if (pAction->GetType() == MetaActionType::TEXTARRAY)
+        {
+            auto pTextArrayAction = static_cast<MetaTextArrayAction*>(pAction);
+            auto pDXArray = pTextArrayAction->GetDXArray();
+
+            if (nArray == 0)
+                CPPUNIT_ASSERT_EQUAL(size_t(76), pDXArray.size());
+            else if (nArray == 1)
+            {
+                // There should be 1 character, the hyphen of the first line
+                CPPUNIT_ASSERT_EQUAL(size_t(1), pDXArray.size());
+
+                auto nX = pTextArrayAction->GetPoint().X();
+                CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
+                CPPUNIT_ASSERT_GREATER(sal_Int32(10900), sal_Int32(nX));
+            }
+            else if (nArray == 2)
+                CPPUNIT_ASSERT_EQUAL(size_t(77), pDXArray.size());
+            else if (nArray == 3)
+            {
+                // There should be 1 character, the hyphen of the second line
+                // (This was 73: missing hyphen in the PDF/WMF export)
+                CPPUNIT_ASSERT_EQUAL(size_t(1), pDXArray.size());
+
+                // tdf#174839 fix exceeding hyphen
+                // This was 11203, now 10972
+                auto nX = pTextArrayAction->GetPoint().X();
+                CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
+                CPPUNIT_ASSERT_GREATER(sal_Int32(10900), sal_Int32(nX));
+            }
+            else if (nArray == 4)
+                CPPUNIT_ASSERT_EQUAL(size_t(73), pDXArray.size());
+            else if (nArray == 5)
+            {
+                // There should be 1 character, the hyphen of the 4th line
+                CPPUNIT_ASSERT_EQUAL(size_t(1), pDXArray.size());
+
+                auto nX = pTextArrayAction->GetPoint().X();
+                CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
+                CPPUNIT_ASSERT_GREATER(sal_Int32(10900), sal_Int32(nX));
+            }
+            else if (nArray == 6)
+                CPPUNIT_ASSERT_EQUAL(size_t(76), pDXArray.size());
+            else if (nArray == 7)
+            {
+                // There should be 1 character, the *hard* hyphen of the 5th line
+                CPPUNIT_ASSERT_EQUAL(size_t(1), pDXArray.size());
+
+                OUString sLine(pTextArrayAction->GetText().copy(pTextArrayAction->GetIndex(),
+                                                                pTextArrayAction->GetLen()));
+
+                CPPUNIT_ASSERT_EQUAL(u"-"_ustr, sLine);
+
+                // This is 10983 (and it was), the next array is for tdf#174840
+                auto nX = pTextArrayAction->GetPoint().X();
+                CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
+                CPPUNIT_ASSERT_GREATER(sal_Int32(10950), sal_Int32(nX));
+            }
+            else if (nArray == 8)
+            {
+                CPPUNIT_ASSERT_EQUAL(size_t(73), pDXArray.size());
+
+                OUString sLine(pTextArrayAction->GetText().copy(pTextArrayAction->GetIndex(),
+                                                                pTextArrayAction->GetLen()));
+
+                // hard hyphen at the end of the line
+                CPPUNIT_ASSERT_EQUAL(
+                    u"quam, hendrerit. Sed cursus, mauris vitae ligula pellentesque non pellen-"_ustr,
+                    sLine);
+
+                // tdf#174840 Assert we are using the expected position for the hyphen character.
+                // This was 9579, now 9642, according to the fixed position
+                CPPUNIT_ASSERT_GREATER(sal_Int32(9600), sal_Int32(pDXArray[72]));
+                CPPUNIT_ASSERT_LESS(sal_Int32(9700), sal_Int32(pDXArray[72]));
+            }
+            else if (nArray == 9)
+                CPPUNIT_ASSERT_EQUAL(size_t(20), pDXArray.size());
+
+            ++nArray;
         }
     }
 }

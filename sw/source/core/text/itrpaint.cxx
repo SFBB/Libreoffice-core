@@ -537,8 +537,8 @@ void SwTextPainter::DrawTextLine( const SwRect &rPaint, SwSaveClip &rClip,
             else
             {
                 // adjust the hyphen at custom spacing
-                if ( pPor->Width() > 0 && pPor->InHyphGrp() && ( m_pCurr->GetLetterSpacing() > 0 ||
-                            m_pCurr->GetScaleWidthSpacing() > 0 ) &&
+                if ( pPor->Width() > 0 && pPor->InHyphGrp() && ( m_pCurr->GetLetterSpacing() != 0 ||
+                            m_pCurr->GetScaleWidthSpacing() != 0 ) &&
                                 m_pCurr->GetFirstPortion()->GetLen() == m_pCurr-> GetLetterCount() )
                 {
                     GetInfo().X( GetInfo().X() +
@@ -609,6 +609,9 @@ void SwTextPainter::DrawTextLine( const SwRect &rPaint, SwSaveClip &rClip,
             pArrow = static_cast<SwArrowPortion*>(pPor);
 
         pPor = bDrawInWindow || GetInfo().X() <= nMaxRight ||
+               // exceeding hyphen at minimum letter spacing or glyph scaling
+               m_pCurr->GetLetterSpacing() < 0 ||
+               m_pCurr->GetScaleWidthSpacing() < 0 ||
                // #i16816# tagged pdf support
                ( GetInfo().GetVsh() &&
                  GetInfo().GetVsh()->GetViewOptions()->IsPDFExport() &&
