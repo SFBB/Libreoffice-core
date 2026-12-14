@@ -22,12 +22,14 @@
 #include <sfx2/signaturestate.hxx>
 #include <vcl/scheduler.hxx>
 #include <vcl/vclevent.hxx>
+#include <comphelper/propertysequence.hxx>
 #include <comphelper/propertyvalue.hxx>
 #include <comphelper/dispatchcommand.hxx>
 #include <sfx2/lokhelper.hxx>
 #include <comphelper/lok.hxx>
 #include <comphelper/scopeguard.hxx>
 #include <sfx2/dispatch.hxx>
+#include <sfx2/docfile.hxx>
 #include <tools/json_writer.hxx>
 #include <vcl/virdev.hxx>
 #include <unotxdoc.hxx>
@@ -35,6 +37,7 @@
 #include <com/sun/star/container/XNameContainer.hpp>
 #include <com/sun/star/document/UpdateDocMode.hpp>
 #include <com/sun/star/style/XStyleFamiliesSupplier.hpp>
+#include <com/sun/star/text/XDependentTextField.hpp>
 #include <sfx2/linkmgr.hxx>
 #include <svx/fillbitmaplink.hxx>
 #include <svx/xbtmpit.hxx>
@@ -904,7 +907,6 @@ CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testBackgroundImageRemoteNotFetched)
 
     // render through SwViewShell::Paint which exercises the fill attribute
     // rendering path via createNewSdrFillGraphicAttribute.
-    // The assert in that function will fire if a remote fetch is attempted.
     ScopedVclPtrInstance<VirtualDevice> pDevice(DeviceFormat::WITHOUT_ALPHA);
     pDevice->SetOutputSizePixel(Size(1024, 1024));
     static_cast<SwViewShell*>(pWrtShell)->Paint(
@@ -1054,8 +1056,7 @@ CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testPageBackgroundImageRemoteNotFetch
 
     pWrtShell->CalcLayout();
 
-    // render through SwViewShell::Paint - the assert in
-    // createNewSdrFillGraphicAttribute will fire if a remote fetch is attempted.
+    // render through SwViewShell::Paint
     ScopedVclPtrInstance<VirtualDevice> pDevice(DeviceFormat::WITHOUT_ALPHA);
     pDevice->SetOutputSizePixel(Size(1024, 1024));
     static_cast<SwViewShell*>(pWrtShell)->Paint(
@@ -1066,8 +1067,6 @@ CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testShapeFillRemoteNotFetched)
 {
     // draw:fill-image with a remote URL on a shape must not fetch
     // the URL during paint when link updates are not allowed.
-    // The assert in createNewSdrFillGraphicAttribute will fire if
-    // a remote fetch is attempted.
     comphelper::LibreOfficeKit::setActive(false);
 
     uno::Sequence<beans::PropertyValue> aParams = {
@@ -1085,6 +1084,99 @@ CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testShapeFillRemoteNotFetched)
     pDevice->SetOutputSizePixel(Size(1024, 1024));
     static_cast<SwViewShell*>(pWrtShell)->Paint(
         *pDevice, tools::Rectangle(Point(0, 0), pWrtShell->GetLayout()->getFrameArea().SSize()));
+}
+
+CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testDdeSectionLinkWaitsForLinkUpdates)
+{
+    // Given a document whose links are not allowed to be updated (as after loading it):
+    createDoc();
+    getSwDocShell()->getEmbeddedObjectContainer().setUserAllowsLinkUpdate(false);
+
+    // When a section with a DDE link to a file of this application is inserted:
+    OUString const url = createFileURL(u"master-chapter.odt");
+    SwSectionData data(SectionType::DdeLink, UIName(u"Section"_ustr));
+    data.SetLinkFileName(Application::GetAppName() + OUStringChar(sfx2::cTokenSeparator) + url
+                         + OUStringChar(sfx2::cTokenSeparator) + u"Item"_ustr);
+    getSwDocShell()->GetWrtShell()->InsertSection(data);
+
+    // Then that file is not loaded:
+    int loaded = 0;
+    for (SfxObjectShell* shell = SfxObjectShell::GetFirst(nullptr, false); shell != nullptr;
+         shell = SfxObjectShell::GetNext(*shell, nullptr, false))
+    {
+        if (shell->GetMedium() != nullptr && shell->GetMedium()->GetName() == url)
+        {
+            ++loaded;
+        }
+    }
+    CPPUNIT_ASSERT_EQUAL(0, loaded);
+}
+
+CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testDdeFieldToOpenDocumentWaitsForLinkUpdates)
+{
+    // Given a document whose links are not allowed to be updated (as after loading it), and another
+    // document that is open in the same process:
+    createDoc();
+    getSwDocShell()->getEmbeddedObjectContainer().setUserAllowsLinkUpdate(false);
+    OUString const url = createFileURL(u"dde-source.fodt");
+    uno::Reference<lang::XComponent> const source = loadFromDesktop(url);
+    comphelper::ScopeGuard guard([source] { source->dispose(); });
+
+    // When a DDE field that links to a section of the other document is inserted:
+    uno::Reference<lang::XMultiServiceFactory> const factory(mxComponent, uno::UNO_QUERY_THROW);
+    uno::Reference<beans::XPropertySet> const master(
+        factory->createInstance(u"com.sun.star.text.FieldMaster.DDE"_ustr), uno::UNO_QUERY_THROW);
+    master->setPropertyValue(u"Name"_ustr, uno::Any(u"Link"_ustr));
+    master->setPropertyValue(u"DDECommandType"_ustr, uno::Any(Application::GetAppName()));
+    master->setPropertyValue(u"DDECommandFile"_ustr, uno::Any(url));
+    master->setPropertyValue(u"DDECommandElement"_ustr, uno::Any(u"Item"_ustr));
+    uno::Reference<text::XDependentTextField> const field(
+        factory->createInstance(u"com.sun.star.text.TextField.DDE"_ustr), uno::UNO_QUERY_THROW);
+    field->attachTextFieldMaster(master);
+    uno::Reference<text::XTextDocument> const document(mxComponent, uno::UNO_QUERY_THROW);
+    document->getText()->insertTextContent(document->getText()->getEnd(), field, false);
+
+    // Then the text of the other document is not copied in:
+    CPPUNIT_ASSERT_EQUAL(sal_Int32(-1),
+                         document->getText()->getString().indexOf("Text of the DDE source"));
+}
+
+CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testSilentPrintOfMasterDocWaitsForLinkUpdates)
+{
+    // Given a master document whose links are not allowed to be updated (as after loading it):
+    createSwGlobalDoc("master-cached-sections.odm");
+    getSwDocShell()->getEmbeddedObjectContainer().setUserAllowsLinkUpdate(false);
+
+    // When it is printed silently:
+    dispatchCommand(mxComponent, u".uno:Print"_ustr,
+                    comphelper::InitPropertySequence({ { u"Silent"_ustr, uno::Any(true) } }));
+
+    // Then its linked section still shows the text cached in the document, not its file:
+    uno::Reference<text::XTextSectionsSupplier> sections(mxComponent, uno::UNO_QUERY_THROW);
+    uno::Reference<text::XTextContent> section(
+        sections->getTextSections()->getByName(u"Present"_ustr), uno::UNO_QUERY_THROW);
+    CPPUNIT_ASSERT_EQUAL(u"Cached text of the present chapter"_ustr,
+                         section->getAnchor()->getString());
+}
+
+CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testRemoteDocumentUpdatesNoLinks)
+{
+    // Given a master document loaded as a document from a remote server:
+    loadFromFile(u"master-cached-sections.odm",
+                 comphelper::InitPropertySequence({ { u"RemoteDocument"_ustr, uno::Any(true) } }));
+
+    // Then it offers no link update:
+    CPPUNIT_ASSERT(!SfxViewFrame::GetFirst(getSwDocShell())->HasInfoBarWithID(u"enablecontent"));
+
+    // And when the links are allowed to be updated, and all of them are updated, then its linked
+    // section still shows the text cached in the document, not its file:
+    getSwDocShell()->AllowLinkUpdate();
+    dispatchCommand(mxComponent, u".uno:UpdateAll"_ustr, {});
+    uno::Reference<text::XTextSectionsSupplier> const sections(mxComponent, uno::UNO_QUERY_THROW);
+    uno::Reference<text::XTextContent> const section(
+        sections->getTextSections()->getByName(u"Present"_ustr), uno::UNO_QUERY_THROW);
+    CPPUNIT_ASSERT_EQUAL(u"Cached text of the present chapter"_ustr,
+                         section->getAnchor()->getString());
 }
 
 CPPUNIT_TEST_FIXTURE(SwTiledRenderingTest, testFormImageRemoteNotFetched)

@@ -10,6 +10,8 @@
 #ifndef INCLUDED_TOOLS_HOSTFILTER_HXX
 #define INCLUDED_TOOLS_HOSTFILTER_HXX
 
+#include <optional>
+
 #include <rtl/ustring.hxx>
 #include <tools/toolsdllapi.h>
 
@@ -18,10 +20,22 @@
 class TOOLS_DLLPUBLIC HostFilter
 {
 public:
-    static void setAllowedHostsRegex(const char* sAllowedRegex);
+    /// A newline-separated list of allowed hosts. Each entry is either a
+    /// network in CIDR notation (10.0.0.0/8, fd00::/8), which allows any
+    /// host that is an IP address inside it, or a regular expression that
+    /// an allowed host name must match in full. IPv4 networks also cover
+    /// the IPv4-mapped IPv6 spelling of their addresses. A null pointer
+    /// disables the filter, and an empty list allows no hosts.
+    static void setAllowedHosts(const char* sAllowlist);
 
     static void setAllowedHostsExemptVerifyHost(bool allowedHostExceptVerifyHost);
 
+    /// The host name of the server the document was loaded from. When an allowlist is set, this
+    /// host is allowed as well, compared without regard to ASCII case. Empty means no such host.
+    static void setDocumentHost(const OUString& rDocumentHost);
+
+    /// Return true when a host allowlist is configured and rHost is neither
+    /// matched by a regular expression nor inside an allowed network.
     static bool isForbidden(const OUString& rHost);
 
     static void setExemptVerifyHost(const OUString& rExemptVerifyHost);
@@ -49,6 +63,34 @@ public:
     /// Return true when rUrl has an exotic protocol, is a file URL that isFileUrlForbidden, or is
     /// any other URL whose host isForbidden.
     static bool isUrlForbidden(const OUString& rUrl);
+
+    // While a Scope exists, the checks on its thread also forbid every URL other than an http or
+    // https URL with the scope's origin (same scheme, host and port), and every host other than the
+    // origin's host (an empty or invalid origin allows none, and nested scopes all apply):
+    class TOOLS_DLLPUBLIC Scope
+    {
+    public:
+        explicit Scope(OUString const& origin);
+
+        ~Scope();
+
+        Scope(Scope const&) = delete;
+
+        Scope& operator=(Scope const&) = delete;
+
+    private:
+        friend class HostFilter;
+
+        OUString const origin_;
+        Scope const* const previous_;
+    };
+
+    // Whether a Scope on this thread forbids url:
+    static bool isOutsideScope(std::u16string_view url);
+
+    // The origin for a Scope on another thread to forbid what the Scopes on this thread forbid
+    // together (empty when they forbid every URL), or none when this thread has no Scope:
+    static std::optional<OUString> getScopeOrigin();
 };
 
 #endif

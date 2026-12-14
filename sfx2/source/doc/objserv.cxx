@@ -1816,6 +1816,11 @@ IMPL_STATIC_LINK(LinkUpdateHelp, DispatchHelpLinksHdl, weld::Button&, rBtn, void
 
 void SfxObjectShell::ShowLinkUpdateInfobar()
 {
+    if (pImpl->m_linkUpdatesRefused)
+    {
+        return;
+    }
+
     SfxViewFrame* pViewFrame = SfxViewFrame::GetFirst(this);
     if (!pViewFrame)
         return;
@@ -1873,6 +1878,11 @@ void allowLinkUpdateInLoadedEmbeddedDocuments(comphelper::EmbeddedObjectContaine
 
 void SfxObjectShell::AllowLinkUpdate()
 {
+    if (pImpl->m_linkUpdatesRefused)
+    {
+        return;
+    }
+
     getEmbeddedObjectContainer().setUserAllowsLinkUpdate(true);
     PerformLinkUpdate();
     allowLinkUpdateInLoadedEmbeddedDocuments(getEmbeddedObjectContainer());
@@ -1897,6 +1907,44 @@ void SfxObjectShell::AllowLinkUpdate()
     SfxViewFrame* pViewFrame = SfxViewFrame::GetFirst(this);
     if (pViewFrame)
         pViewFrame->RemoveInfoBar(u"enablecontent");
+}
+
+void SfxObjectShell::RefuseLinkUpdates()
+{
+    pImpl->m_linkUpdatesRefused = true;
+    if (pImpl->mxObjectContainer)
+    {
+        pImpl->mxObjectContainer->refuseLinkUpdates();
+    }
+}
+
+bool SfxObjectShell::LinkUpdatesRefused() const { return GetRemoteDocumentShell() != nullptr; }
+
+void SfxObjectShell::SetRemoteOrigin(OUString const& origin) { pImpl->m_remoteOrigin = origin; }
+
+std::optional<HostFilter::Scope> SfxObjectShell::CreateRemoteDocumentScope() const
+{
+    if (auto const shell = GetRemoteDocumentShell())
+    {
+        return std::optional<HostFilter::Scope>(std::in_place, shell->pImpl->m_remoteOrigin);
+    }
+    else
+    {
+        return std::nullopt;
+    }
+}
+
+SfxObjectShell const* SfxObjectShell::GetRemoteDocumentShell() const
+{
+    for (SfxObjectShell const* shell = this; shell != nullptr;
+         shell = GetParentShell(shell->GetModel()))
+    {
+        if (shell->pImpl->m_linkUpdatesRefused)
+        {
+            return shell;
+        }
+    }
+    return nullptr;
 }
 
 IMPL_LINK_NOARG(SfxObjectShell, AllowLinksUpdateHdl, weld::Button&, void) { AllowLinkUpdate(); }

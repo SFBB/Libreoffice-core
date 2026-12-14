@@ -15,6 +15,8 @@
 
 #include <sal/config.h>
 
+#include <optional>
+
 #include <cppunit/TestAssert.h>
 #include <cppunit/TestFixture.h>
 #include <cppunit/extensions/HelperMacros.h>
@@ -25,6 +27,7 @@ namespace
 class TestHostFilter : public CppUnit::TestFixture
 {
 public:
+    void testHostAllowlistStates();
     void testEmptyAllowlist();
     void testNonFileUrl();
     void testAllowedPath();
@@ -33,9 +36,21 @@ public:
     void testMultiplePaths();
     void testEncodedFileUrl();
     void testParentDirectorySegments();
+    void testHostRegexOnly();
+    void testHostNetworks();
+    void testHostNetworksOnly();
+    void testHostNetworksInvalid();
     void testUrl();
+    void testDocumentHost();
+    void testScopeAllowsItsOrigin();
+    void testScopeForbidsOtherUrls();
+    void testScopeWithEmptyOrigin();
+    void testNestedScopes();
+    void testScopeEnds();
+    void testScopeOriginForAnotherThread();
 
     CPPUNIT_TEST_SUITE(TestHostFilter);
+    CPPUNIT_TEST(testHostAllowlistStates);
     CPPUNIT_TEST(testEmptyAllowlist);
     CPPUNIT_TEST(testNonFileUrl);
     CPPUNIT_TEST(testAllowedPath);
@@ -44,9 +59,41 @@ public:
     CPPUNIT_TEST(testMultiplePaths);
     CPPUNIT_TEST(testEncodedFileUrl);
     CPPUNIT_TEST(testParentDirectorySegments);
+    CPPUNIT_TEST(testHostRegexOnly);
+    CPPUNIT_TEST(testHostNetworks);
+    CPPUNIT_TEST(testHostNetworksOnly);
+    CPPUNIT_TEST(testHostNetworksInvalid);
     CPPUNIT_TEST(testUrl);
+    CPPUNIT_TEST(testDocumentHost);
+    CPPUNIT_TEST(testScopeAllowsItsOrigin);
+    CPPUNIT_TEST(testScopeForbidsOtherUrls);
+    CPPUNIT_TEST(testScopeWithEmptyOrigin);
+    CPPUNIT_TEST(testNestedScopes);
+    CPPUNIT_TEST(testScopeEnds);
+    CPPUNIT_TEST(testScopeOriginForAnotherThread);
     CPPUNIT_TEST_SUITE_END();
 };
+
+void TestHostFilter::testHostAllowlistStates()
+{
+    // A null list means no allowlist was configured, so every host is allowed.
+    HostFilter::setAllowedHosts(nullptr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"example.com"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"10.0.0.1"_ustr));
+
+    // An empty list is an allowlist with no hosts, so every host is denied.
+    HostFilter::setAllowedHosts("");
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"example.com"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"10.0.0.1"_ustr));
+
+    // A real regex allows the hosts it matches and denies the rest.
+    HostFilter::setAllowedHosts("example\\.com");
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"example.com"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"other.com"_ustr));
+
+    // Clearing back to no allowlist restores allow-all for later tests.
+    HostFilter::setAllowedHosts(nullptr);
+}
 
 void TestHostFilter::testEmptyAllowlist()
 {
@@ -130,6 +177,106 @@ void TestHostFilter::testParentDirectorySegments()
     HostFilter::resetAllowedExtRefPaths();
 }
 
+void TestHostFilter::testHostRegexOnly()
+{
+    // nothing configured: nothing is forbidden
+    HostFilter::setAllowedHosts(nullptr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"evil.example"_ustr));
+
+    HostFilter::setAllowedHosts("localhost\n10\\.[0-9]+\\.[0-9]+\\.[0-9]+");
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"localhost"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"10.1.2.3"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"::ffff:10.1.2.3"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"evil.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"localhost2"_ustr));
+
+    // a single pre-joined regex works the same
+    HostFilter::setAllowedHosts("localhost|example\\.com");
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"example.com"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"evil.example"_ustr));
+
+    HostFilter::setAllowedHosts(nullptr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"evil.example"_ustr));
+}
+
+void TestHostFilter::testHostNetworks()
+{
+    HostFilter::setAllowedHosts(
+        "localhost\nexample\\.com\n100.64.0.0/10\n172.16.0.0/12\nfd00::/8\n::1/128");
+
+    // the regular expressions still apply
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"localhost"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"example.com"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"evil.example"_ustr));
+
+    // IPv4 networks, in both spellings a dual-stack socket produces
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"100.64.0.1"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"100.127.255.254"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"::ffff:100.100.1.1"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"[::ffff:100.100.1.1]"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"100.128.0.1"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"100.63.255.255"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"172.16.0.1"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"172.31.255.255"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"172.32.0.1"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"10.1.2.3"_ustr));
+
+    // IPv6 networks, with and without URL brackets
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"fd00::1"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"[fdab:cdef::1234]"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"FD00::ABCD"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"::1"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"[::1]"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"0:0:0:0:0:0:0:1"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"::2"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"fe80::1"_ustr));
+
+    // things that only look like addresses
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"100.64.0.1.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"100.64.0"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"100.64.0.256"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"fd00:::1"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"fd00::1::2"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"fd00::12345"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"1:2:3:4:5:6:7:8:9"_ustr));
+
+    HostFilter::setAllowedHosts(nullptr);
+}
+
+void TestHostFilter::testHostNetworksOnly()
+{
+    // networks without any regular expression still activate the filter
+    HostFilter::setAllowedHosts("192.168.0.0/16");
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"192.168.7.7"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"::ffff:192.168.7.7"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"192.169.0.1"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"localhost"_ustr));
+
+    // the verify-host exemption follows the same list
+    HostFilter::setAllowedHostsExemptVerifyHost(true);
+    CPPUNIT_ASSERT(HostFilter::isExemptVerifyHost(u"192.168.7.7"));
+    CPPUNIT_ASSERT(!HostFilter::isExemptVerifyHost(u"192.169.0.1"));
+    HostFilter::setAllowedHostsExemptVerifyHost(false);
+    CPPUNIT_ASSERT(!HostFilter::isExemptVerifyHost(u"192.168.7.7"));
+
+    HostFilter::setAllowedHosts(nullptr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"localhost"_ustr));
+}
+
+void TestHostFilter::testHostNetworksInvalid()
+{
+    // entries that are not valid CIDR are regular expressions; empty lines are skipped
+    HostFilter::setAllowedHosts(
+        "\n10.0.0.0/33\n10.0.0.0\nexample.com/8\n10.0.0.0/8\n\nfd00::/129\n");
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"10.20.30.40"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"10.0.0.0"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"10.0.0.0/33"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"fd00::1"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"example.com"_ustr));
+
+    HostFilter::setAllowedHosts(nullptr);
+}
+
 void TestHostFilter::testUrl()
 {
     // nothing configured: only an exotic protocol is forbidden
@@ -137,24 +284,148 @@ void TestHostFilter::testUrl()
     CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"file:///tmp/doc.ods"_ustr));
     CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"macro:///Standard.Module1.Main"_ustr));
 
-    HostFilter::setAllowedHostsRegex("localhost");
+    HostFilter::setAllowedHosts("localhost");
     CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://localhost/doc.ods"_ustr));
     CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://evil.example/doc.ods"_ustr));
-    HostFilter::setAllowedHostsRegex("");
+    HostFilter::setAllowedHosts("");
 
     HostFilter::setAllowedExtRefPaths("/tmp/docs");
     CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"file:///tmp/docs/sheet.ods"_ustr));
     CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"file:///tmp/other/sheet.ods"_ustr));
 
     // with both lists set, the allowed paths decide file URLs and the allowed hosts the rest
-    HostFilter::setAllowedHostsRegex("localhost");
+    HostFilter::setAllowedHosts("localhost");
     CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"file:///tmp/docs/sheet.ods"_ustr));
     CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"file:///tmp/other/sheet.ods"_ustr));
     CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"file://evil.example/tmp/docs/sheet.ods"_ustr));
     CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://localhost/doc.ods"_ustr));
     CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://evil.example/doc.ods"_ustr));
-    HostFilter::setAllowedHostsRegex("");
+    HostFilter::setAllowedHosts("");
     HostFilter::resetAllowedExtRefPaths();
+}
+
+void TestHostFilter::testDocumentHost()
+{
+    // The host the document came from is allowed, along with the list.
+    HostFilter::setAllowedHosts("data\\.example");
+    HostFilter::setDocumentHost(u"wopi.example"_ustr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"wopi.example"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"WOPI.Example"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"data.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"other.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"wopi.example.other"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://wopi.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://other.example/image.png"_ustr));
+
+    // An empty list allows only the host the document came from.
+    HostFilter::setAllowedHosts("");
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"wopi.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"data.example"_ustr));
+
+    // With no list, every host stays allowed.
+    HostFilter::setAllowedHosts(nullptr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"other.example"_ustr));
+
+    // An IPv6 document host is allowed in the bracketed form a URL gives it, and in any
+    // spelling of the same address.
+    HostFilter::setAllowedHosts("");
+    HostFilter::setDocumentHost(u"fd00::5"_ustr);
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"[fd00::5]"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"[FD00:0::5]"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"[fd00::6]"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://[fd00::5]/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://[fd00::6]/image.png"_ustr));
+
+    HostFilter::setDocumentHost(OUString());
+    HostFilter::setAllowedHosts("");
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"wopi.example"_ustr));
+
+    HostFilter::setAllowedHosts(nullptr);
+}
+
+void TestHostFilter::testScopeAllowsItsOrigin()
+{
+    HostFilter::Scope const scope(u"https://cool.example:9980"_ustr);
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://cool.example:9980/image.png"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://COOL.Example:9980/image.png"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isFileUrlForbidden(u"https://cool.example:9980/doc.ods"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isOutsideScope(u"https://cool.example:9980/doc.ods"));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"cool.example"_ustr));
+}
+
+void TestHostFilter::testScopeForbidsOtherUrls()
+{
+    HostFilter::Scope const scope(u"https://cool.example"_ustr);
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://cool.example:443/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://cool.example:9980/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"http://cool.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://other.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://cool.example.other/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"ftp://cool.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"other.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"file:///tmp/doc.ods"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"/tmp/doc.ods"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"\\\\server\\share\\doc.ods"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"../doc.ods"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"doc.ods"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"/tmp/doc.ods"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isOutsideScope(u"smb://server/share/doc.ods"));
+}
+
+void TestHostFilter::testScopeWithEmptyOrigin()
+{
+    HostFilter::Scope const scope(u""_ustr);
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://cool.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"cool.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u""_ustr));
+}
+
+void TestHostFilter::testNestedScopes()
+{
+    HostFilter::Scope const outer(u"https://cool.example"_ustr);
+    HostFilter::Scope const inner(u"https://other.example"_ustr);
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://cool.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://other.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"cool.example"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isForbidden(u"other.example"_ustr));
+}
+
+void TestHostFilter::testScopeEnds()
+{
+    {
+        HostFilter::Scope const scope(u"https://cool.example"_ustr);
+        CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"file:///tmp/doc.ods"_ustr));
+    }
+    CPPUNIT_ASSERT(!HostFilter::isOutsideScope(u"file:///tmp/doc.ods"));
+    CPPUNIT_ASSERT(!HostFilter::isFileUrlForbidden(u"file:///tmp/doc.ods"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://other.example/image.png"_ustr));
+    CPPUNIT_ASSERT(!HostFilter::isForbidden(u"other.example"_ustr));
+}
+
+void TestHostFilter::testScopeOriginForAnotherThread()
+{
+    CPPUNIT_ASSERT(!HostFilter::getScopeOrigin());
+    {
+        HostFilter::Scope const scope(u"https://cool.example"_ustr);
+        auto const origin = HostFilter::getScopeOrigin();
+        CPPUNIT_ASSERT(origin);
+        CPPUNIT_ASSERT_EQUAL(u"https://cool.example"_ustr, *origin);
+    }
+    {
+        HostFilter::Scope const outer(u"https://cool.example"_ustr);
+        HostFilter::Scope const inner(u"https://cool.example"_ustr);
+        auto const origin = HostFilter::getScopeOrigin();
+        CPPUNIT_ASSERT(origin);
+        CPPUNIT_ASSERT_EQUAL(u"https://cool.example"_ustr, *origin);
+    }
+    {
+        HostFilter::Scope const outer(u"https://cool.example"_ustr);
+        HostFilter::Scope const inner(u"https://other.example"_ustr);
+        auto const origin = HostFilter::getScopeOrigin();
+        CPPUNIT_ASSERT(origin);
+        CPPUNIT_ASSERT_EQUAL(OUString(), *origin);
+    }
+    CPPUNIT_ASSERT(!HostFilter::getScopeOrigin());
 }
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestHostFilter);
