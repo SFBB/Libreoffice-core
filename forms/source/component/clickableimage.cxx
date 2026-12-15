@@ -293,6 +293,10 @@ namespace frm
 
                 if (!isFormURLAllowed(aURL.Complete, xModel))
                     return;
+                auto const shell = SfxObjectShell::GetShellFromComponent(xModel);
+                if (shell != nullptr && shell->LinkUpdatesRefused()) {
+                    return;
+                }
 
                 bool bDispatchUrlInternal = false;
                 xSet->getPropertyValue(PROPERTY_DISPATCHURLINTERNAL) >>= bDispatchUrlInternal;

@@ -65,7 +65,8 @@ public:
     static bool isUrlForbidden(const OUString& rUrl);
 
     // While a Scope exists, the checks on its thread also forbid every URL other than an http or
-    // https URL with the scope's origin (same scheme, host and port), and every host other than the
+    // https URL with the scope's origin (same scheme, host and port) or a private:factory URL (which
+    // only creates an empty document), and every host other than the
     // origin's host (an empty or invalid origin allows none, and nested scopes all apply):
     class TOOLS_DLLPUBLIC Scope
     {
@@ -83,6 +84,23 @@ public:
 
         OUString const origin_;
         Scope const* const previous_;
+    };
+
+    // While a ScopeReleaser exists, the Scopes that its thread had when it was created do not
+    // apply (as for a nested main loop that runs work of other documents):
+    class TOOLS_DLLPUBLIC ScopeReleaser
+    {
+    public:
+        ScopeReleaser();
+
+        ~ScopeReleaser();
+
+        ScopeReleaser(ScopeReleaser const&) = delete;
+
+        ScopeReleaser& operator=(ScopeReleaser const&) = delete;
+
+    private:
+        Scope const* const released_;
     };
 
     // Whether a Scope on this thread forbids url:

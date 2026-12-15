@@ -367,12 +367,30 @@ HostFilter::Scope::~Scope()
     currentScope = previous_;
 }
 
+HostFilter::ScopeReleaser::ScopeReleaser()
+    : released_(currentScope)
+{
+    currentScope = nullptr;
+}
+
+HostFilter::ScopeReleaser::~ScopeReleaser()
+{
+    assert(currentScope == nullptr);
+    currentScope = released_;
+}
+
 bool HostFilter::isOutsideScope(std::u16string_view url)
 {
     if (currentScope == nullptr)
     {
         return false;
     }
+    // A factory URL only creates an empty document, and reads nothing:
+    if (url.starts_with(u"private:factory/"))
+    {
+        return false;
+    }
+
     INetURLObject const object(url);
     if (object.GetProtocol() != INetProtocol::Http && object.GetProtocol() != INetProtocol::Https)
     {
