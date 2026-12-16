@@ -273,6 +273,11 @@ bool RTFDocumentImpl::dispatchParagraphSprmValue(RTFKeyword nKeyword, int nParam
                  "table nesting depth " << nParam << " limited to " << nMaxTableDepth);
         nParam = nMaxTableDepth;
     }
+    else if (nKeyword == RTFKeyword::ITAP && nParam < 0)
+    {
+        SAL_WARN("writerfilter.rtf", "negative table nesting depth " << nParam);
+        nParam = 0;
+    }
 
     int nSprm = 0;
     tools::SvRef<RTFValue> pIntValue(new RTFValue(nParam));
@@ -810,11 +815,19 @@ RTFError RTFDocumentImpl::dispatchValue(RTFKeyword nKeyword, int nParam)
                 // not found
                 return RTFError::OK;
 
-            m_nCurrentEncoding
-                = aRTFEncodings[i].codepage == 0 // Default (CP_ACP)
-                      ? osl_getThreadTextEncoding()
-                      : rtl_getTextEncodingFromWindowsCodePage(aRTFEncodings[i].codepage);
-            m_aStates.top().setCurrentEncoding(m_nCurrentEncoding);
+            if (aRTFEncodings[i].codepage == 0) // Default (CP_ACP)
+            {
+                if (m_nCurrentEncoding >= 0)
+                    m_aStates.top().setCurrentEncoding(m_nCurrentEncoding);
+                else
+                    m_aStates.top().setCurrentEncoding(getEncoding(m_nCurrentFontIndex));
+            }
+            else
+            {
+                m_nCurrentEncoding
+                    = rtl_getTextEncodingFromWindowsCodePage(aRTFEncodings[i].codepage);
+                m_aStates.top().setCurrentEncoding(m_nCurrentEncoding);
+            }
         }
         break;
         case RTFKeyword::ANSICPG:
