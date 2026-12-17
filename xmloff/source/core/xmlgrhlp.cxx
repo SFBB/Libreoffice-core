@@ -491,6 +491,25 @@ SvxGraphicHelperStream_Impl SvXMLGraphicHelper::ImplGetGraphicStream( const OUSt
 
     if (aRet.xStorage.is())
     {
+        if (SvXMLGraphicHelperMode::Read == meCreateMode)
+        {
+            if (!aRet.xStorage->hasByName(rPictureStreamName))
+            {
+                // The stream doesn't exist in the package. Eg. tdf#157556: a malformed
+                // external path can also look like a missing root stream. (and other cases)
+                SAL_WARN("svx", "SvXMLGraphicHelper::ImplGetGraphicStream: missing stream: "
+                                    << rPictureStorageName << "/" << rPictureStreamName);
+                return aRet;
+            }
+            if (!aRet.xStorage->isStreamElement(rPictureStreamName))
+            {
+                // The link names a folder of the package. A folder is not an image, so the
+                // graphic stays unavailable.
+                SAL_WARN("svx", "SvXMLGraphicHelper::ImplGetGraphicStream: link names a folder: "
+                                    << rPictureStorageName << "/" << rPictureStreamName);
+                return aRet;
+            }
+        }
         aRet.xStream = aRet.xStorage->openStreamElement( rPictureStreamName, nMode );
     }
     else if (rPictureStorageName.indexOf('/') != -1)

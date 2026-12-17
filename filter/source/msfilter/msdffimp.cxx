@@ -457,22 +457,23 @@ void SvxMSDffManager::SolveSolver( const SvxMSDffSolverContainer& rSolver )
     for ( i = 0, nCnt = rSolver.aCList.size(); i < nCnt; i++ )
     {
         SvxMSDffConnectorRule* pPtr = rSolver.aCList[ i ].get();
-        if ( pPtr->pCObj )
+        rtl::Reference<SdrObject> pConnector = pPtr->pCObj.get();
+        if ( pConnector )
         {
             for ( int nN = 0; nN < 2; nN++ )
             {
-                SdrObject*  pO;
+                rtl::Reference<SdrObject> pO;
                 sal_uInt32  nC;
                 ShapeFlag   nSpFlags;
                 if ( !nN )
                 {
-                    pO = pPtr->pAObj;
+                    pO = pPtr->pAObj.get();
                     nC = pPtr->ncptiA;
                     nSpFlags = pPtr->nSpFlagsA;
                 }
                 else
                 {
-                    pO = pPtr->pBObj;
+                    pO = pPtr->pBObj.get();
                     nC = pPtr->ncptiB;
                     nSpFlags = pPtr->nSpFlagsB;
                 }
@@ -480,7 +481,7 @@ void SvxMSDffManager::SolveSolver( const SvxMSDffSolverContainer& rSolver )
                 {
                     SdrGluePoint aGluePoint;
                     Reference< XShape > aXShape( pO->getUnoShape(), UNO_QUERY );
-                    Reference< XShape > aXConnector( pPtr->pCObj->getUnoShape(), UNO_QUERY );
+                    Reference< XShape > aXConnector( pConnector->getUnoShape(), UNO_QUERY );
                     SdrGluePointList* pList = pO->ForceGluePointList();
 
                     sal_Int32 nId = nC;
@@ -605,7 +606,7 @@ void SvxMSDffManager::SolveSolver( const SvxMSDffSolverContainer& rSolver )
 
                             case SdrObjKind::CustomShape :
                             {
-                                const SdrCustomShapeGeometryItem& rInitialGeometryItem = static_cast<SdrObjCustomShape*>(pO)->GetMergedItem( SDRATTR_CUSTOMSHAPE_GEOMETRY );
+                                const SdrCustomShapeGeometryItem& rInitialGeometryItem = static_cast<SdrObjCustomShape*>(pO.get())->GetMergedItem( SDRATTR_CUSTOMSHAPE_GEOMETRY );
                                 SdrCustomShapeGeometryItem aGeometryItem( rInitialGeometryItem );
                                 static constexpr OUString sPath( u"Path"_ustr );
                                 sal_Int16 nGluePointType = EnhancedCustomShapeGluePointType::SEGMENTS;
@@ -738,7 +739,7 @@ void SvxMSDffManager::SolveSolver( const SvxMSDffSolverContainer& rSolver )
                                                 aProp.Value <<= aGluePoints;
                                                 aGeometryItem.SetPropertyValue( sPath, aProp );
                                                 bValidGluePoint = true;
-                                                static_cast<SdrObjCustomShape*>(pO)->SetMergedItem( aGeometryItem );
+                                                static_cast<SdrObjCustomShape*>(pO.get())->SetMergedItem( aGeometryItem );
                                                 SdrGluePointList* pLst = pO->ForceGluePointList();
                                                 if ( pLst->GetCount() > nGluePoints )
                                                     nId = static_cast<sal_Int32>((*pLst)[ static_cast<sal_uInt16>(nGluePoints) ].GetId() + 3 );
@@ -7614,15 +7615,15 @@ void SvxMSDffManager::insertShapeId( sal_Int32 nShapeId, SdrObject* pShape )
 void SvxMSDffManager::removeShapeId( SdrObject const * pShape )
 {
     SvxMSDffShapeIdContainer::iterator aIter = std::find_if(maShapeIdContainer.begin(), maShapeIdContainer.end(),
-        [&pShape](const SvxMSDffShapeIdContainer::value_type& rEntry) { return rEntry.second == pShape; });
+        [&pShape](const SvxMSDffShapeIdContainer::value_type& rEntry) { return rEntry.second.get() == pShape; });
     if (aIter != maShapeIdContainer.end())
         maShapeIdContainer.erase( aIter );
 }
 
-SdrObject* SvxMSDffManager::getShapeForId( sal_Int32 nShapeId )
+rtl::Reference<SdrObject> SvxMSDffManager::getShapeForId( sal_Int32 nShapeId )
 {
     SvxMSDffShapeIdContainer::iterator aIter( maShapeIdContainer.find(nShapeId) );
-    return aIter != maShapeIdContainer.end() ? (*aIter).second : nullptr;
+    return aIter != maShapeIdContainer.end() ? (*aIter).second.get() : nullptr;
 }
 
 css::uno::Reference<css::xml::dom::XDocument> SvxMSDffManager::ParseMetroBlobShapeXML(SvStream& rStream)
