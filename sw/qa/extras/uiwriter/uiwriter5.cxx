@@ -14,14 +14,28 @@
 #include <com/sun/star/awt/FontSlant.hpp>
 #include <com/sun/star/awt/FontUnderline.hpp>
 #include <com/sun/star/awt/FontWeight.hpp>
+#include <com/sun/star/frame/XModel.hpp>
+#include <com/sun/star/text/XPageCursor.hpp>
+#include <com/sun/star/text/XTextCursor.hpp>
+#include <com/sun/star/text/XTextTable.hpp>
+#include <com/sun/star/text/XTextTablesSupplier.hpp>
+#include <com/sun/star/text/XTextViewCursorSupplier.hpp>
+#include <com/sun/star/view/XSelectionSupplier.hpp>
 #include <comphelper/propertysequence.hxx>
 #include <comphelper/propertyvalue.hxx>
 #include <comphelper/processfactory.hxx>
+#include <expfld.hxx>
+#include <frmmgr.hxx>
+#include <itabenum.hxx>
+#include <vcl/event.hxx>
 #include <vcl/scheduler.hxx>
 #include <vcl/settings.hxx>
+#include <edtwin.hxx>
 #include <ndtxt.hxx>
+#include <swtable.hxx>
 #include <wrtsh.hxx>
 #include <IDocumentRedlineAccess.hxx>
+#include <IDocumentFieldsAccess.hxx>
 #include <flyfrm.hxx>
 #include <fmtanchr.hxx>
 #include <UndoManager.hxx>
@@ -2018,6 +2032,174 @@ CPPUNIT_TEST_FIXTURE(SwUiWriterTest5, testRedlineTableRowDeletion)
     // the table (row) was deleted
     pXmlDoc = parseLayoutDump();
     assertXPath(pXmlDoc, "//page[1]//body/tab", 0);
+}
+
+CPPUNIT_TEST_FIXTURE(SwUiWriterTest5, testTdf169578UndoDeleteAfterHideChanges)
+{
+    createSwDoc("tdf169578.odt");
+    SwDoc* pDoc = getSwDoc();
+    CPPUNIT_ASSERT_EQUAL(5, getPages());
+
+    IDocumentRedlineAccess& rRedlineAccess = pDoc->getIDocumentRedlineAccess();
+    rRedlineAccess.SetRedlineFlags(RedlineFlags::On | RedlineFlags::ShowDelete
+                                   | RedlineFlags::ShowInsert);
+
+    auto xModel = mxComponent.queryThrow<frame::XModel>();
+    auto xSelection = xModel->getCurrentController().queryThrow<view::XSelectionSupplier>();
+
+    // These are the two images on the bottom of page 4 in the sample document.
+    for (const OUString& rName : { u"Bild182"_ustr, u"Bild181"_ustr })
+    {
+        auto xShape = getShapeByName(rName);
+        CPPUNIT_ASSERT(xShape.is());
+        CPPUNIT_ASSERT(xSelection->select(uno::Any(xShape)));
+        dispatchCommand(mxComponent, u".uno:Delete"_ustr, {});
+        CPPUNIT_ASSERT(rRedlineAccess.GetRedlineTable().size() > 0);
+    }
+    CPPUNIT_ASSERT(rRedlineAccess.GetRedlineTable().size() >= 2);
+
+    // Delete the caption row below those images.
+    auto xTablesSupplier = mxComponent.queryThrow<text::XTextTablesSupplier>();
+    auto xTables = xTablesSupplier->getTextTables();
+    auto xTable = xTables->getByName(u"Tabelle230"_ustr).queryThrow<text::XTextTable>();
+    CPPUNIT_ASSERT_EQUAL(sal_Int32(2), xTable->getRows()->getCount());
+
+    // Move to the caption row below the two images and delete that table row.
+    SwWrtShell* pWrtShell = getSwDocShell()->GetWrtShell();
+    pWrtShell->EnterStdMode();
+    CPPUNIT_ASSERT(pWrtShell->GotoTable(UIName(u"Tabelle230"_ustr)));
+    const SwTextNode* pTextNode = pWrtShell->GetCursor()->GetPointNode().GetTextNode();
+    for (int i = 0;
+         i < 10 && (!pTextNode || !pTextNode->GetText().startsWith(u"Altiflex II mit Prontor II"));
+         ++i)
+    {
+        CPPUNIT_ASSERT(pWrtShell->GoNextCell(false));
+        pTextNode = pWrtShell->GetCursor()->GetPointNode().GetTextNode();
+    }
+    CPPUNIT_ASSERT(pTextNode);
+    CPPUNIT_ASSERT(pTextNode->GetText().startsWith(u"Altiflex II mit Prontor II"));
+    CPPUNIT_ASSERT(pWrtShell->SelTableRow());
+    CPPUNIT_ASSERT(pWrtShell->IsTableMode());
+    pWrtShell->DeleteRow();
+    CPPUNIT_ASSERT(rRedlineAccess.GetRedlineTable().size() > 2);
+
+    auto xCursorSupplier
+        = xModel->getCurrentController().queryThrow<text::XTextViewCursorSupplier>();
+    auto xViewCursor = xCursorSupplier->getViewCursor();
+    auto xPageCursor = xViewCursor.queryThrow<text::XPageCursor>();
+
+    // Select backwards from the end of page 5 to the end of page 3 and delete.
+    CPPUNIT_ASSERT(xPageCursor->jumpToPage(5));
+    xPageCursor->jumpToEndOfPage();
+    CPPUNIT_ASSERT_EQUAL(sal_Int16(5), xPageCursor->getPage());
+    auto xText = xViewCursor->getText();
+    auto xSelectionCursor = xText->createTextCursorByRange(xViewCursor);
+    CPPUNIT_ASSERT(xPageCursor->jumpToPage(3));
+    xPageCursor->jumpToEndOfPage();
+    CPPUNIT_ASSERT_EQUAL(sal_Int16(3), xPageCursor->getPage());
+    xSelectionCursor->gotoRange(xViewCursor, true);
+    CPPUNIT_ASSERT(xSelection->select(uno::Any(xSelectionCursor)));
+    OUString sSelectedText = xSelectionCursor->getString();
+    CPPUNIT_ASSERT(sSelectedText.getLength() > 100);
+    CPPUNIT_ASSERT(sSelectedText.indexOf(u"Altiflex II mit Prontor II") >= 0);
+    CPPUNIT_ASSERT(sSelectedText.indexOf(u"Altix\u202fV") >= 0);
+    const size_t nUndoActionsBeforeRangeDelete = pDoc->GetIDocumentUndoRedo().GetUndoActionCount();
+    dispatchCommand(mxComponent, u".uno:SwBackspace"_ustr, {});
+    const size_t nUndoActionsAfterRangeDelete = pDoc->GetIDocumentUndoRedo().GetUndoActionCount();
+    CPPUNIT_ASSERT(nUndoActionsAfterRangeDelete > nUndoActionsBeforeRangeDelete);
+
+    // Hiding the tracked deletions and undoing the range deletion crashed here.
+    dispatchCommand(mxComponent, u".uno:ShowTrackedChanges"_ustr, {});
+    CPPUNIT_ASSERT(getSwDocShell()->GetView()->GetWrtShell().GetLayout()->IsHideRedlines());
+    dispatchCommand(mxComponent, u".uno:Undo"_ustr, {});
+    CPPUNIT_ASSERT(pDoc->GetIDocumentUndoRedo().GetUndoActionCount()
+                   < nUndoActionsAfterRangeDelete);
+}
+
+CPPUNIT_TEST_FIXTURE(SwUiWriterTest5, testTdf139814PasteAfterUndo)
+{
+    createSwDoc("tdf139814.odt");
+
+    SwWrtShell* pWrtShell = getSwDocShell()->GetWrtShell();
+    auto xModel = mxComponent.queryThrow<frame::XModel>();
+    auto xSelection = xModel->getCurrentController().queryThrow<view::XSelectionSupplier>();
+    auto xShape = getShapeByName(u"Frame164");
+    CPPUNIT_ASSERT(xShape.is());
+    CPPUNIT_ASSERT(xSelection->select(uno::Any(xShape)));
+    SelectionType eSelectedType = pWrtShell->GetSelectionType();
+    CPPUNIT_ASSERT(eSelectedType == SelectionType::Frame
+                   || eSelectedType == SelectionType::DrawObject);
+
+    dispatchCommand(mxComponent, u".uno:Copy"_ustr, {});
+    const size_t nUndoActionsBeforeDown
+        = pWrtShell->GetDoc()->GetIDocumentUndoRedo().GetUndoActionCount();
+    KeyEvent aDownKey(0, KEY_DOWN);
+    getSwDocShell()->GetView()->GetEditWin().KeyInput(aDownKey);
+    CPPUNIT_ASSERT_EQUAL(eSelectedType, pWrtShell->GetSelectionType());
+    CPPUNIT_ASSERT(pWrtShell->GetDoc()->GetIDocumentUndoRedo().GetUndoActionCount()
+                   > nUndoActionsBeforeDown);
+    dispatchCommand(mxComponent, u".uno:Undo"_ustr, {});
+    const size_t nUndoActionsBeforePaste
+        = pWrtShell->GetDoc()->GetIDocumentUndoRedo().GetUndoActionCount();
+    dispatchCommand(mxComponent, u".uno:Paste"_ustr, {});
+    CPPUNIT_ASSERT(pWrtShell->GetDoc()->GetIDocumentUndoRedo().GetUndoActionCount()
+                   > nUndoActionsBeforePaste);
+}
+
+CPPUNIT_TEST_FIXTURE(SwUiWriterTest5, testTdf139814BodyTextNodeWithTableAnchor)
+{
+    createSwDoc();
+    SwDoc* pDoc = getSwDoc();
+    SwWrtShell* pWrtShell = getSwDocShell()->GetWrtShell();
+
+    SwInsertTableOptions aTableOptions(SwInsertTableFlags::DefaultBorder, 0);
+    SwNodeIndex aTableIndex(pDoc->GetNodes().GetEndOfContent(), -1);
+    SwPosition aTablePos(aTableIndex);
+    const SwTable* pAnchorTable = pDoc->InsertTable(aTableOptions, aTablePos, 1, 1, 0);
+    CPPUNIT_ASSERT(pAnchorTable);
+    aTableIndex.Assign(pDoc->GetNodes().GetEndOfContent(), -1);
+    aTablePos.Assign(aTableIndex.GetNode(), 0);
+    const SwTable* pContentTable = pDoc->InsertTable(aTableOptions, aTablePos, 1, 1, 0);
+    CPPUNIT_ASSERT(pContentTable);
+
+    CPPUNIT_ASSERT(pWrtShell->GotoTable(pContentTable->GetFrameFormat()->GetName()));
+    SwTextNode* pTextNode = pWrtShell->GetCursor()->GetPointNode().GetTextNode();
+    CPPUNIT_ASSERT(pTextNode);
+    CPPUNIT_ASSERT_EQUAL(pContentTable->GetTableNode(), pTextNode->FindTableNode());
+    pWrtShell->Insert(u"Figure "_ustr);
+    SwSetExpFieldType* pSeqType = static_cast<SwSetExpFieldType*>(
+        pWrtShell->GetFieldType(SwFieldIds::SetExp, u"Illustration"_ustr));
+    CPPUNIT_ASSERT(pSeqType);
+    SwSetExpField aSetField(pSeqType, u""_ustr, SVX_NUM_ARABIC);
+    pWrtShell->InsertField2(aSetField);
+
+    // Wrap the selected table in a fly frame, then emulate the transient anchor state during
+    // paste, before the layout frame has been reattached.
+    CPPUNIT_ASSERT(pWrtShell->SelTable());
+    SwFlyFrameAttrMgr aMgr(true, pWrtShell, Frmmgr_Type::TEXT, nullptr);
+    pWrtShell->StartAllAction();
+    aMgr.InsertFlyFrame(RndStdIds::FLY_AT_PARA, aMgr.GetPos(), aMgr.GetSize());
+    pWrtShell->EndAllAction();
+
+    const auto& rFlyFormats = *pDoc->GetSpzFrameFormats();
+    CPPUNIT_ASSERT_EQUAL(size_t(1), rFlyFormats.size());
+    auto* pFlyFormat = const_cast<sw::SpzFrameFormat*>(rFlyFormats[0]);
+    SwFormatAnchor aAnchor(RndStdIds::FLY_AT_PARA);
+    SwPosition aAnchorPos(*pAnchorTable->GetTableNode());
+    aAnchor.SetAnchor(&aAnchorPos);
+    pFlyFormat->LockModify();
+    pFlyFormat->SetFormatAttr(aAnchor);
+    pFlyFormat->UnlockModify();
+
+    const SwFormatAnchor& rAnchor = pFlyFormat->GetAnchor();
+    CPPUNIT_ASSERT_EQUAL(RndStdIds::FLY_AT_PARA, rAnchor.GetAnchorId());
+    CPPUNIT_ASSERT(rAnchor.GetContentAnchor());
+    CPPUNIT_ASSERT_EQUAL(pAnchorTable->GetTableNode(),
+                         rAnchor.GetContentAnchor()->GetNode().GetTableNode());
+
+    // This valid paragraph anchor points at a table node, which has no SwTextNode.
+    // Updating the sequence field inside the frame must handle that anchor safely.
+    pDoc->getIDocumentFieldsAccess().UpdateExpFields(nullptr, false);
 }
 
 CPPUNIT_TEST_FIXTURE(SwUiWriterTest5, testTdf150976)

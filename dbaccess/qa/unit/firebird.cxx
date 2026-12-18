@@ -86,6 +86,7 @@ public:
     void testTdf174314_UnnamedParametersOnOneColumn();
     void testTdf156464_AutoValueWithTableAlias();
     void testTdf168012_GetColumns();
+    void testTdf163996_ParameterIsNull();
 
     CPPUNIT_TEST_SUITE(FirebirdTest);
     CPPUNIT_TEST(testEmptyDBConnection);
@@ -111,6 +112,7 @@ public:
     CPPUNIT_TEST(testTdf174314_UnnamedParametersOnOneColumn);
     CPPUNIT_TEST(testTdf156464_AutoValueWithTableAlias);
     CPPUNIT_TEST(testTdf168012_GetColumns);
+    CPPUNIT_TEST(testTdf163996_ParameterIsNull);
     CPPUNIT_TEST_SUITE_END();
 
 private:
@@ -1158,8 +1160,11 @@ void FirebirdTest::testTdf168012_GetColumns()
         "\"FIELD_B\" INTEGER, "
         "\"FIELD_C\" INTEGER)"_ustr);
 
-    // Leave a gap in RDB$FIELD_POSITION.
-    xStatement->execute(u"ALTER TABLE \"TDF168012\" DROP \"FIELD_B\""_ustr);
+    // Move FIELD_C before FIELD_A and FIELD_B
+    xStatement->execute(u"ALTER TABLE \"TDF168012\" ALTER \"FIELD_C\" POSITION 1"_ustr);
+
+    // Leave a gap in RDB$FIELD_POSITION by dropping ID
+    xStatement->execute(u"ALTER TABLE \"TDF168012\" DROP \"ID\""_ustr);
 
     uno::Reference<XDatabaseMetaData> xMetaData = xConnection->getMetaData();
 
@@ -1170,9 +1175,9 @@ void FirebirdTest::testTdf168012_GetColumns()
     uno::Reference<XRow> xRow(xColumns, UNO_QUERY_THROW);
 
     const OUString aExpectedNames[] = {
-        u"ID"_ustr,
+        u"FIELD_C"_ustr,
         u"FIELD_A"_ustr,
-        u"FIELD_C"_ustr
+        u"FIELD_B"_ustr
     };
 
     for (sal_Int32 i = 0; i < 3; ++i)
@@ -1188,17 +1193,104 @@ void FirebirdTest::testTdf168012_GetColumns()
 
     // A filtered getColumns() must preserve the original ordinal.
     uno::Reference<XResultSet> xFilteredColumns =
-        xMetaData->getColumns(Any(), OUString(), u"TDF168012"_ustr, u"FIELD_C"_ustr);
+        xMetaData->getColumns(Any(), OUString(), u"TDF168012"_ustr, u"FIELD_B"_ustr);
 
-    uno::Reference<XRow> xFilteredRow( xFilteredColumns, UNO_QUERY_THROW);
+    uno::Reference<XRow> xFilteredRow(xFilteredColumns, UNO_QUERY_THROW);
 
     CPPUNIT_ASSERT(xFilteredColumns->next());
 
-    CPPUNIT_ASSERT_EQUAL(u"FIELD_C"_ustr, xFilteredRow->getString(4));
+    CPPUNIT_ASSERT_EQUAL(u"FIELD_B"_ustr, xFilteredRow->getString(4));
 
-    CPPUNIT_ASSERT_EQUAL( sal_Int32(3), xFilteredRow->getInt(17));
+    CPPUNIT_ASSERT_EQUAL(sal_Int32(3), xFilteredRow->getInt(17));
 
     CPPUNIT_ASSERT(!xFilteredColumns->next());
+}
+
+void FirebirdTest::testTdf163996_ParameterIsNull()
+{
+    createTempCopy(u"firebird_empty.odb");
+    uno::Reference< XOfficeDatabaseDocument > xDocument =
+        getDocumentForUrl(maTempFile.GetURL());
+
+    uno::Reference< XConnection > xConnection =
+        getConnectionForDocument(xDocument);
+
+    uno::Reference< XStatement > xStatement =
+        xConnection->createStatement();
+
+    xStatement->execute(
+        u"CREATE TABLE \"TDF163996\" ("
+        "\"INTEGER_VALUE\" INTEGER, "
+        "\"DATE_VALUE\" DATE, "
+        "\"STRING_VALUE\" VARCHAR(20))"_ustr);
+
+    xStatement->execute(
+        u"INSERT INTO \"TDF163996\" VALUES "
+        "(1, DATE '2024-01-01', 'test')"_ustr);
+
+    xConnection->commit();
+
+    // INTEGER parameter
+    {
+        uno::Reference< XPreparedStatement > xPrepared =
+            xConnection->prepareStatement(
+                u"SELECT * FROM \"TDF163996\" "
+                "WHERE \"INTEGER_VALUE\" <= ? OR ? IS NULL"_ustr);
+
+        uno::Reference< XParameters > xParameters(
+            xPrepared, uno::UNO_QUERY_THROW);
+
+        xParameters->setInt(1, 10);
+        xParameters->setInt(2, 10);
+
+        uno::Reference< XResultSet > xResultSet =
+            xPrepared->executeQuery();
+
+        CPPUNIT_ASSERT(xResultSet.is());
+        CPPUNIT_ASSERT(xResultSet->next());
+    }
+
+    // DATE parameter
+    {
+        uno::Reference< XPreparedStatement > xPrepared =
+            xConnection->prepareStatement(
+                u"SELECT * FROM \"TDF163996\" "
+                "WHERE \"DATE_VALUE\" <= ? OR ? IS NULL"_ustr);
+
+        uno::Reference< XParameters > xParameters(
+            xPrepared, uno::UNO_QUERY_THROW);
+
+        const util::Date aDate(1, 1, 2024);
+
+        xParameters->setDate(1, aDate);
+        xParameters->setDate(2, aDate);
+
+        uno::Reference< XResultSet > xResultSet =
+            xPrepared->executeQuery();
+
+        CPPUNIT_ASSERT(xResultSet.is());
+        CPPUNIT_ASSERT(xResultSet->next());
+    }
+
+    // VARCHAR parameter (control case)
+    {
+        uno::Reference< XPreparedStatement > xPrepared =
+            xConnection->prepareStatement(
+                u"SELECT * FROM \"TDF163996\" "
+                "WHERE \"STRING_VALUE\" <= ? OR ? IS NULL"_ustr);
+
+        uno::Reference< XParameters > xParameters(
+            xPrepared, uno::UNO_QUERY_THROW);
+
+        xParameters->setString(1, u"zzz"_ustr);
+        xParameters->setString(2, u"zzz"_ustr);
+
+        uno::Reference< XResultSet > xResultSet =
+            xPrepared->executeQuery();
+
+        CPPUNIT_ASSERT(xResultSet.is());
+        CPPUNIT_ASSERT(xResultSet->next());
+    }
 }
 
 CPPUNIT_TEST_SUITE_REGISTRATION(FirebirdTest);

@@ -762,21 +762,21 @@ void ScAccessibleCsvGrid::disposing()
 
 Reference< XAccessible > SAL_CALL ScAccessibleCsvGrid::getAccessibleAtPoint( const css::awt::Point& rPoint )
 {
-    Reference< XAccessible > xRet;
-    if( containsPoint( rPoint ) )
-    {
-        SolarMutexGuard aGuard;
-        ensureAlive();
+    if (!containsPoint(rPoint))
+        return {};
 
-        const ScCsvGrid& rGrid = implGetGrid();
-        // #102679#; use <= instead of <, because the offset is the size and not the point
-        sal_Int32 nColumn = ((rGrid.GetFirstX() <= rPoint.X) && (rPoint.X <= rGrid.GetLastX())) ?
-            lcl_GetApiColumn( rGrid.GetColumnFromX( rPoint.X ) ) : 0;
-        sal_Int32 nRow = (rPoint.Y >= rGrid.GetHdrHeight()) ?
-            (rGrid.GetLineFromY( rPoint.Y ) - rGrid.GetFirstVisLine() + 1) : 0;
-        xRet = getAccessibleCell(nRow, nColumn);
-    }
-    return xRet;
+    SolarMutexGuard aGuard;
+    ensureAlive();
+
+    const ScCsvGrid& rGrid = implGetGrid();
+    // #102679#; use <= instead of <, because the offset is the size and not the point
+    sal_Int32 nColumn = ((rGrid.GetFirstX() <= rPoint.X) && (rPoint.X <= rGrid.GetLastX()))
+                            ? lcl_GetApiColumn(rGrid.GetColumnFromX(rPoint.X))
+                            : 0;
+    sal_Int32 nRow = (rPoint.Y >= rGrid.GetHdrHeight())
+                         ? (rGrid.GetLineFromY(rPoint.Y) - rGrid.GetFirstVisLine() + 1)
+                         : 0;
+    return getAccessibleCell(nRow, nColumn);
 }
 
 sal_Int32 SAL_CALL ScAccessibleCsvGrid::getForeground(  )
@@ -802,11 +802,12 @@ sal_Int64 SAL_CALL ScAccessibleCsvGrid::getAccessibleChildCount()
     return implGetCellCount();
 }
 
-Reference<XAccessible> ScAccessibleCsvGrid::getAccessibleCell(sal_Int32 nRow, sal_Int32 nColumn)
+rtl::Reference<ScAccessibleCsvCell> ScAccessibleCsvGrid::getAccessibleCell(sal_Int32 nRow,
+                                                                           sal_Int32 nColumn)
 {
     sal_Int64 nIndex = implGetIndex(nRow, nColumn);
 
-    XAccessibleSet::iterator aI = maAccessibleChildren.lower_bound(nIndex);
+    auto aI = maAccessibleChildren.lower_bound(nIndex);
     if (aI != maAccessibleChildren.end() && !(maAccessibleChildren.key_comp()(nIndex, aI->first)))
     {
         // key already exists
@@ -814,7 +815,7 @@ Reference<XAccessible> ScAccessibleCsvGrid::getAccessibleCell(sal_Int32 nRow, sa
     }
     // key does not exist
     rtl::Reference<ScAccessibleCsvCell> xNew = implCreateCellObj(nRow, nColumn);
-    maAccessibleChildren.insert(aI, XAccessibleSet::value_type(nIndex, xNew));
+    maAccessibleChildren.insert(aI, {nIndex, xNew});
     return xNew;
 }
 

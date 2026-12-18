@@ -61,6 +61,7 @@
 #include <oox/export/utils.hxx>
 #include <oox/ppt/pptfilterhelpers.hxx>
 #include <basegfx/polygon/b2dpolypolygontools.hxx>
+#include <o3tl/float_int_conversion.hxx>
 
 #include "pptexanimations.hxx"
 #include "pptx-animations.hxx"
@@ -228,12 +229,16 @@ void WriteAnimateValues(const FSHelperPtr& pFS, const Reference<XAnimate>& rXAni
         SAL_INFO("sd.eppt", "animate value " << i << ": " << aKeyTimes[i]);
         if (aValues[i].hasValue())
         {
-            // ST_TLTimeAnimateValueTime can't be negative ([ISO/IEC 29500-1] 19.7.39)
-            sal_uInt32 nTime = static_cast<sal_uInt32>(std::max(0.0, aKeyTimes[i] * 100000.0));
+            // ST_TLTimeAnimateValueTime can't be negative ([ISO/IEC 29500-1] 19.7.39), so a
+            // negative time is written as a key value without tm, which has the time
+            // "indefinite". A time of 0 or more is written.
+            const bool bHasTime = aKeyTimes[i] >= 0.0;
+            sal_uInt32 nTime
+                = o3tl::saturating_cast<sal_uInt32>(std::round(aKeyTimes[i] * 100000.0));
 
             pFS->startElementNS(XML_p, XML_tav, XML_fmla,
                                 sax_fastparser::UseIf(sFormula, !sFormula.isEmpty()), XML_tm,
-                                sax_fastparser::UseIf(OString::number(nTime), nTime != 0));
+                                sax_fastparser::UseIf(OString::number(nTime), bHasTime));
             pFS->startElementNS(XML_p, XML_val);
             ValuePair aPair;
             if (aValues[i] >>= aPair)
@@ -261,7 +266,7 @@ void WriteAnimationCondListForSeq(const FSHelperPtr& pFS, sal_Int32 nToken)
     const char* pEvent = (nToken == XML_prevCondLst) ? "onPrev" : "onNext";
 
     pFS->startElementNS(XML_p, nToken);
-    pFS->startElementNS(XML_p, XML_cond, XML_evt, pEvent);
+    pFS->startElementNS(XML_p, XML_cond, XML_evt, pEvent, XML_delay, "0");
     pFS->startElementNS(XML_p, XML_tgtEl);
     pFS->singleElementNS(XML_p, XML_sldTgt);
     pFS->endElementNS(XML_p, XML_tgtEl);
@@ -699,19 +704,22 @@ void PPTXAnimationExport::WriteAnimationNodeAnimate(sal_Int32 nXmlNodeType)
             double value;
             if (xTransform->getBy() >>= value)
             {
-                aBy = OString::number(static_cast<int>(value * PER_DEGREE));
+                aBy = OString::number(
+                    o3tl::saturating_cast<sal_Int32>(std::round(value * PER_DEGREE)));
                 pBy = aBy.getStr();
             }
 
             if (xTransform->getFrom() >>= value)
             {
-                aFrom = OString::number(static_cast<int>(value * PER_DEGREE));
+                aFrom = OString::number(
+                    o3tl::saturating_cast<sal_Int32>(std::round(value * PER_DEGREE)));
                 pFrom = aFrom.getStr();
             }
 
             if (xTransform->getTo() >>= value)
             {
-                aTo = OString::number(static_cast<int>(value * PER_DEGREE));
+                aTo = OString::number(
+                    o3tl::saturating_cast<sal_Int32>(std::round(value * PER_DEGREE)));
                 pTo = aTo.getStr();
             }
         }
@@ -874,8 +882,10 @@ void PPTXAnimationExport::WriteAnimationNodeCommonPropsStart()
         }
     }
 
-    if (fDuration != 0)
-        sDuration = OString::number(static_cast<sal_Int32>(fDuration * 1000.0));
+    // dur is an ST_TLTime, which is unsigned ([ISO/IEC 29500-1] 19.7.38)
+    if (fDuration > 0)
+        sDuration
+            = OString::number(o3tl::saturating_cast<sal_Int32>(std::round(fDuration * 1000.0)));
 
     sal_uInt32 nPresetClass = mpContext->getEffectPresetClass();
     if (nPresetClass != EffectPresetClass::CUSTOM)
@@ -890,8 +900,9 @@ void PPTXAnimationExport::WriteAnimationNodeCommonPropsStart()
         bPresetId = true;
     }
 
+    // A preset effect always writes a subtype, 0 being an effect without one.
     sal_uInt32 nPresetSubType = 0;
-    bool bPresetSubType = false;
+    bool bPresetSubType = bPresetId;
     const OUString& sPresetSubType = mpContext->getEffectPresetSubType();
     if (sPresetSubType.getLength() > 0)
     {
@@ -923,8 +934,10 @@ void PPTXAnimationExport::WriteAnimationNodeCommonPropsStart()
             aAny >>= fRepeatCount;
     }
 
-    if (fRepeatCount != 0)
-        sRepeatCount = OString::number(static_cast<sal_Int32>(fRepeatCount * 1000.0));
+    // repeatCount is an ST_TLTime, which is unsigned ([ISO/IEC 29500-1] 19.7.38)
+    if (fRepeatCount > 0)
+        sRepeatCount
+            = OString::number(o3tl::saturating_cast<sal_Int32>(std::round(fRepeatCount * 1000.0)));
 
     mpFS->startElementNS(XML_p, XML_cTn, XML_id, OString::number(GetNextAnimationNodeId(rXNode)),
                          XML_presetID, sax_fastparser::UseIf(OString::number(nPresetId), bPresetId),
@@ -945,7 +958,8 @@ void PPTXAnimationExport::WriteAnimationNodeCommonPropsStart()
             const char* sType = convertTextAnimationType(xIterate->getIterateType());
 
             // ST_TLTime should be unsigned int ([ISO/IEC 29500-1] 19.7.38)
-            sal_uInt32 nTime = static_cast<sal_uInt32>(xIterate->getIterateInterval() * 1000);
+            sal_uInt32 nTime = o3tl::saturating_cast<sal_uInt32>(
+                std::round(xIterate->getIterateInterval() * 1000));
 
             mpFS->startElementNS(XML_p, XML_iterate, XML_type, sType);
             mpFS->singleElementNS(XML_p, XML_tmAbs, XML_val, OString::number(nTime));

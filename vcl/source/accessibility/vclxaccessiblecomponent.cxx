@@ -23,7 +23,6 @@
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
 #include <i18nlangtag/languagetag.hxx>
 #include <vcl/accessibility/vclxaccessiblecomponent.hxx>
 #include <vcl/toolkit/dialog.hxx>
@@ -501,15 +500,14 @@ uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessi
     if ( i >= getAccessibleChildCount() )
         throw lang::IndexOutOfBoundsException();
 
-    uno::Reference< accessibility::XAccessible > xAcc;
     if ( GetWindow() )
     {
         vcl::Window* pChild = GetWindow()->GetAccessibleChildWindow( static_cast<sal_uInt16>(i) );
         if ( pChild )
-            xAcc = pChild->GetAccessible();
+            return pChild->GetAccessible();
     }
 
-    return xAcc;
+    return {};
 }
 
 uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessibleParent(  )

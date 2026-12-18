@@ -22,6 +22,7 @@
 
 #include <sal/config.h>
 
+#include <rtl/ref.hxx>
 #include <rtl/ustring.hxx>
 #include <vcl/svapp.hxx>
 #include <com/sun/star/awt/XFocusListener.hpp>
@@ -50,30 +51,27 @@ public:
         setAccessibleName() and setAccessibleDescription() (these methods
         notify the listeners about the change).
 
-        @param rxParent         XAccessible interface of the parent object.
+        @param rpParent Accessible of the parent object.
         @param rBrowseBox       The BrowseBox control.
         @param _xFocusWindow    The window that gets all the focus events.
         @param eObjType         Object type */
-    AccessibleBrowseBoxBase(
-        const css::uno::Reference<css::accessibility::XAccessible>& xParent,
-        ::vcl::IAccessibleTableProvider& rBrowseBox,
-        const css::uno::Reference<css::awt::XWindow>& xFocusWindow,
-        AccessibleBrowseBoxObjType eObjType );
+    AccessibleBrowseBoxBase(const rtl::Reference<comphelper::OAccessible>& rpParent,
+                            ::vcl::IAccessibleTableProvider& rBrowseBox,
+                            const css::uno::Reference<css::awt::XWindow>& xFocusWindow,
+                            AccessibleBrowseBoxObjType eObjType);
 
     /** Constructor sets specified name and description.
-        @param rxParent         XAccessible interface of the parent object.
+        @param rpParent Accessible of the parent object.
         @param rBrowseBox       The BrowseBox control.
         @param _xFocusWindow    The window that gets all the focus events.
         @param eObjType         Object type
         @param rName            The name of this object.
         @param rDescription     The description text of this object. */
-    AccessibleBrowseBoxBase(
-        css::uno::Reference< css::accessibility::XAccessible > xParent,
-        ::vcl::IAccessibleTableProvider& rBrowseBox,
-        css::uno::Reference< css::awt::XWindow >  _xFocusWindow,
-        AccessibleBrowseBoxObjType eObjType,
-        OUString  rName,
-        OUString  rDescription );
+    AccessibleBrowseBoxBase(const rtl::Reference<comphelper::OAccessible>& rpParent,
+                            ::vcl::IAccessibleTableProvider& rBrowseBox,
+                            css::uno::Reference<css::awt::XWindow> _xFocusWindow,
+                            AccessibleBrowseBoxObjType eObjType, OUString rName,
+                            OUString rDescription);
 
 protected:
     AccessibleBrowseBoxBase(const AccessibleBrowseBoxBase&) = delete;
@@ -200,7 +198,7 @@ protected:
     // members
 
     /** The parent accessible object. */
-    css::uno::Reference< css::accessibility::XAccessible > mxParent;
+    rtl::Reference<comphelper::OAccessible> mpParent;
     /** The VCL BrowseBox control. */
     ::vcl::IAccessibleTableProvider* mpBrowseBox;
 
