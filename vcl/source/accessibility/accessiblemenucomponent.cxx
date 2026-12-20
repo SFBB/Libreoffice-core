@@ -23,7 +23,7 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/window.hxx>
 #include <vcl/menu.hxx>
@@ -125,8 +125,7 @@ sal_Int64 OAccessibleMenuComponent::getAccessibleChildCount()
     return GetChildCount();
 }
 
-
-Reference< XAccessible > OAccessibleMenuComponent::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> OAccessibleMenuComponent::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -136,8 +135,7 @@ Reference< XAccessible > OAccessibleMenuComponent::getAccessibleChild( sal_Int64
     return GetChild( i );
 }
 
-
-Reference< XAccessible > OAccessibleMenuComponent::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> OAccessibleMenuComponent::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -182,15 +180,6 @@ OUString OAccessibleMenuComponent::getAccessibleName(  )
 
     return OUString();
 }
-
-
-Reference< XAccessibleRelationSet > OAccessibleMenuComponent::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 
 Locale OAccessibleMenuComponent::getLocale(  )
 {

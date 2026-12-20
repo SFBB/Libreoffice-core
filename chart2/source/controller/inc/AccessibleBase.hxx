@@ -160,7 +160,7 @@ protected:
      */
     void KillAllChildren();
 
-    /** Is called from getAccessibleChild(). Before this method is called, an
+    /** Is called from GetAccessibleChild(). Before this method is called, an
         update of children is done if necessary.
 
         @throws css::lang::IndexOutOfBoundsException
@@ -184,18 +184,14 @@ protected:
 
     // ________ XAccessibleContext ________
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-        getAccessibleChild( sal_Int64 i ) override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-        getAccessibleParent() override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
     /// @return AccessibleRole.SHAPE
     virtual sal_Int16 SAL_CALL getAccessibleRole() override;
     // has to be implemented by derived classes
 //     virtual OUString SAL_CALL getAccessibleName()
 //         throw (css::uno::RuntimeException);
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL
-        getAccessibleRelationSet() override;
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;
     virtual css::lang::Locale SAL_CALL getLocale() override;
     // has to be implemented by derived classes

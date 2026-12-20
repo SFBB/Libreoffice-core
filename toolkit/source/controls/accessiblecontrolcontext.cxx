@@ -98,15 +98,15 @@ sal_Int64 SAL_CALL OAccessibleControlContext::getAccessibleChildCount()
     return 0;
 }
 
-Reference<XAccessible> SAL_CALL OAccessibleControlContext::getAccessibleChild(sal_Int64)
+rtl::Reference<comphelper::OAccessible> OAccessibleControlContext::GetAccessibleChild(sal_Int64)
 {
     // we do not have children
     throw IndexOutOfBoundsException();
 }
 
-Reference<XAccessible> SAL_CALL OAccessibleControlContext::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> OAccessibleControlContext::GetAccessibleParent()
 {
-    return Reference<XAccessible>();
+    return {};
 }
 
 sal_Int16 SAL_CALL OAccessibleControlContext::getAccessibleRole() { return AccessibleRole::SHAPE; }
@@ -121,11 +121,6 @@ OUString SAL_CALL OAccessibleControlContext::getAccessibleName()
 {
     OContextEntryGuard aGuard(this);
     return getModelStringProperty(u"Name"_ustr);
-}
-
-Reference<XAccessibleRelationSet> SAL_CALL OAccessibleControlContext::getAccessibleRelationSet()
-{
-    return nullptr;
 }
 
 sal_Int64 SAL_CALL OAccessibleControlContext::getAccessibleStateSet()

@@ -21,11 +21,11 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleTextType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
 
 #include <com/sun/star/datatransfer/clipboard/XClipboard.hpp>
 #include <com/sun/star/datatransfer/clipboard/XFlushableClipboard.hpp>
 #include <comphelper/accessibleeventnotifier.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <cppuhelper/supportsservice.hxx>
 #include <osl/diagnose.h>
 #include <comphelper/diagnose_ex.hxx>
@@ -150,13 +150,12 @@ sal_Int64 SAL_CALL SmGraphicAccessible::getAccessibleChildCount()
     return 0;
 }
 
-Reference< XAccessible > SAL_CALL SmGraphicAccessible::getAccessibleChild(
-        sal_Int64 /*i*/ )
+rtl::Reference<comphelper::OAccessible> SmGraphicAccessible::GetAccessibleChild(sal_Int64 /*i*/)
 {
     throw IndexOutOfBoundsException();  // there is no child...
 }
 
-Reference< XAccessible > SAL_CALL SmGraphicAccessible::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> SmGraphicAccessible::GetAccessibleParent()
 {
     SolarMutexGuard aGuard;
     if (!pWin)
@@ -181,11 +180,6 @@ OUString SAL_CALL SmGraphicAccessible::getAccessibleName()
 {
     SolarMutexGuard aGuard;
     return aAccName;
-}
-
-Reference< XAccessibleRelationSet > SAL_CALL SmGraphicAccessible::getAccessibleRelationSet()
-{
-    return new utl::AccessibleRelationSetHelper(); // empty relation set
 }
 
 sal_Int64 SAL_CALL SmGraphicAccessible::getAccessibleStateSet()

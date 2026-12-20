@@ -20,7 +20,7 @@
 #include <accessibility/floatingwindowaccessible.hxx>
 
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/window.hxx>
 
 namespace uno = ::com::sun::star::uno;
@@ -28,7 +28,7 @@ namespace uno = ::com::sun::star::uno;
 using namespace com::sun::star::accessibility;
 using ::com::sun::star::accessibility::AccessibleRelation;
 
-void FloatingWindowAccessible::FillAccessibleRelationSet(utl::AccessibleRelationSetHelper& rRelationSet)
+void FloatingWindowAccessible::FillAccessibleRelationSet(AccessibleRelationSetHelper& rRelationSet)
 {
     VclPtr<vcl::Window> pWindow = GetWindow();
     if ( pWindow )
@@ -36,8 +36,8 @@ void FloatingWindowAccessible::FillAccessibleRelationSet(utl::AccessibleRelation
         vcl::Window* pParentWindow = pWindow->GetParent();
         if( pParentWindow )
         {
-            uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pParentWindow->GetAccessible() };
-            rRelationSet.AddRelation(AccessibleRelation(AccessibleRelationType_SUB_WINDOW_OF, aSequence));
+            rRelationSet.AddRelation(AccessibleRelationType_SUB_WINDOW_OF,
+                                     { pParentWindow->GetAccessible() });
         }
     }
 }

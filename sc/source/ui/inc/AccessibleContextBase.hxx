@@ -72,9 +72,7 @@ public:
 
     ///=====  XAccessibleContext  ==============================================
 
-    /// Return a reference to the parent.
-    virtual css::uno::Reference< css::accessibility::XAccessible> SAL_CALL
-        getAccessibleParent() override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
 
     /// Return this object's role.
     virtual sal_Int16 SAL_CALL
@@ -87,10 +85,6 @@ public:
     /// Return the object's current name.
     virtual OUString SAL_CALL
         getAccessibleName() override;
-
-    /// Return NULL to indicate that an empty relation set.
-    virtual css::uno::Reference<css::accessibility::XAccessibleRelationSet> SAL_CALL
-        getAccessibleRelationSet() override;
 
     /// Return the set of current states.
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;

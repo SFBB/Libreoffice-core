@@ -21,7 +21,7 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <svx/frmsel.hxx>
@@ -54,7 +54,7 @@ sal_Int64 AccFrameSelector::getAccessibleChildCount(  )
     return mpFrameSel->GetEnabledBorderCount();
 }
 
-Reference< XAccessible > AccFrameSelector::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccFrameSelector::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard aGuard;
     IsValid();
@@ -68,7 +68,7 @@ Reference< XAccessible > AccFrameSelector::getAccessibleChild( sal_Int64 i )
     return pRet;
 }
 
-Reference< XAccessible > AccFrameSelector::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccFrameSelector::GetAccessibleParent()
 {
     SolarMutexGuard aGuard;
     IsValid();
@@ -94,7 +94,7 @@ OUString AccFrameSelector::getAccessibleName(  )
     return SvxResId(RID_SVXSTR_FRMSEL_TEXTS[0].first);
 }
 
-Reference< XAccessibleRelationSet > AccFrameSelector::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> AccFrameSelector::GetAccessibleRelationSet()
 {
     SolarMutexGuard aGuard;
     IsValid();
@@ -232,12 +232,12 @@ sal_Int64 AccFrameSelectorChild::getAccessibleChildCount(  )
     return 0;
 }
 
-Reference< XAccessible > AccFrameSelectorChild::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> AccFrameSelectorChild::GetAccessibleChild(sal_Int64)
 {
     throw RuntimeException();
 }
 
-Reference< XAccessible > AccFrameSelectorChild::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccFrameSelectorChild::GetAccessibleParent()
 {
     SolarMutexGuard aGuard;
     IsValid();
@@ -261,14 +261,6 @@ OUString AccFrameSelectorChild::getAccessibleName(  )
     SolarMutexGuard aGuard;
     IsValid();
     return SvxResId(RID_SVXSTR_FRMSEL_TEXTS[static_cast<sal_uInt32>(meBorder)].first);
-}
-
-Reference< XAccessibleRelationSet > AccFrameSelectorChild::getAccessibleRelationSet(  )
-{
-    SolarMutexGuard aGuard;
-    IsValid();
-    Reference< XAccessibleRelationSet > xRet = new utl::AccessibleRelationSetHelper;
-    return xRet;
 }
 
 sal_Int64 AccFrameSelectorChild::getAccessibleStateSet(  )

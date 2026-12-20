@@ -37,10 +37,10 @@
 #include <formulaiter.hxx>
 #include <validat.hxx>
 
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
 #include <com/sun/star/accessibility/XAccessibleTable.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <editeng/brushitem.hxx>
 #include <vcl/accessibility/AccessibleAttribute.hxx>
 #include <vcl/svapp.hxx>
@@ -201,10 +201,9 @@ sal_Int64 SAL_CALL
     return AccessibleStaticTextBase::getAccessibleChildCount();
 }
 
-uno::Reference< XAccessible > SAL_CALL
-    ScAccessibleCell::getAccessibleChild(sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible> ScAccessibleCell::GetAccessibleChild(sal_Int64 nIndex)
 {
-    return AccessibleStaticTextBase::getAccessibleChild(nIndex);
+    return AccessibleStaticTextBase::GetAccessibleChild(nIndex);
 }
 
 sal_Int64 SAL_CALL
@@ -265,16 +264,15 @@ sal_Int64 SAL_CALL
     return nStateSet;
 }
 
-uno::Reference<XAccessibleRelationSet> SAL_CALL
-       ScAccessibleCell::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> ScAccessibleCell::GetAccessibleRelationSet()
 {
     SolarMutexGuard aGuard;
     ensureAlive();
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSet;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSet;
     if (mpAccDoc)
         pRelationSet = mpAccDoc->GetRelationSet(&maCellAddress);
     if (!pRelationSet)
-        pRelationSet = new utl::AccessibleRelationSetHelper();
+        pRelationSet = new AccessibleRelationSetHelper();
     FillDependents(pRelationSet.get());
     FillPrecedents(pRelationSet.get());
     return pRelationSet;
@@ -360,7 +358,7 @@ ScDocument* ScAccessibleCell::GetDocument(ScTabViewShell* pViewShell)
     return pEditSource;
 }
 
-void ScAccessibleCell::FillDependents(utl::AccessibleRelationSetHelper* pRelationSet)
+void ScAccessibleCell::FillDependents(AccessibleRelationSetHelper* pRelationSet)
 {
     if (!mpDoc)
         return;
@@ -386,7 +384,7 @@ void ScAccessibleCell::FillDependents(utl::AccessibleRelationSetHelper* pRelatio
     }
 }
 
-void ScAccessibleCell::FillPrecedents(utl::AccessibleRelationSetHelper* pRelationSet)
+void ScAccessibleCell::FillPrecedents(AccessibleRelationSetHelper* pRelationSet)
 {
     if (!mpDoc)
         return;
@@ -406,14 +404,14 @@ void ScAccessibleCell::FillPrecedents(utl::AccessibleRelationSetHelper* pRelatio
 
 void ScAccessibleCell::AddRelation(const ScAddress& rCell,
     const AccessibleRelationType eRelationType,
-    utl::AccessibleRelationSetHelper* pRelationSet)
+    AccessibleRelationSetHelper* pRelationSet)
 {
     AddRelation(ScRange(rCell, rCell), eRelationType, pRelationSet);
 }
 
 void ScAccessibleCell::AddRelation(const ScRange& rRange,
     const AccessibleRelationType eRelationType,
-    utl::AccessibleRelationSetHelper* pRelationSet)
+    AccessibleRelationSetHelper* pRelationSet)
 {
     uno::Reference < XAccessibleTable > xTable ( getAccessibleParent()->getAccessibleContext(), uno::UNO_QUERY );
     if (!xTable.is())
@@ -431,22 +429,17 @@ void ScAccessibleCell::AddRelation(const ScRange& rRange,
         return;
     }
 
-    uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aTargetSet(nCount);
-    uno::Reference <css::accessibility::XAccessible>* pTargetSet = aTargetSet.getArray();
-    sal_uInt32 nPos(0);
+    std::vector<rtl::Reference<comphelper::OAccessible>> aTargets;
     for (sal_uInt32 nRow = rRange.aStart.Row(); nRow <= sal::static_int_cast<sal_uInt32>(rRange.aEnd.Row()); ++nRow)
     {
         for (sal_uInt32 nCol = rRange.aStart.Col(); nCol <= sal::static_int_cast<sal_uInt32>(rRange.aEnd.Col()); ++nCol)
         {
-            pTargetSet[nPos] = xTable->getAccessibleCellAt(nRow, nCol);
-            ++nPos;
+            uno::Reference<css::accessibility::XAccessible> xCell = xTable->getAccessibleCellAt(nRow, nCol);
+            assert(!xCell.is() || dynamic_cast<comphelper::OAccessible*>(xCell.get()) && "Cell not an OAccessible");
+            aTargets.push_back(rtl::Reference<OAccessible>(static_cast<comphelper::OAccessible*>(xCell.get())));
         }
     }
-    OSL_ENSURE(nCount == nPos, "something went wrong");
-    AccessibleRelation aRelation;
-    aRelation.RelationType = eRelationType;
-    aRelation.TargetSet = std::move(aTargetSet);
-    pRelationSet->AddRelation(aRelation);
+    pRelationSet->AddRelation(eRelationType, aTargets);
 }
 
 static OUString ReplaceFourChar(const OUString& oldOUString)

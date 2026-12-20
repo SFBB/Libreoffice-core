@@ -44,6 +44,7 @@
 #include <svtools/optionsdrawinglayer.hxx>
 #include <svx/AccessibleTextHelper.hxx>
 #include <svx/weldeditview.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/diagnose_ex.hxx>
 #include <vcl/canvastools.hxx>
 #include <vcl/cursor.hxx>
@@ -639,16 +640,14 @@ public:
         return 0;
     }
 
-    virtual css::uno::Reference<css::accessibility::XAccessible>
-        SAL_CALL getAccessibleChild(sal_Int64 i) override
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override
     {
         if (m_xTextHelper)
             return m_xTextHelper->GetChild(i);
         throw css::lang::IndexOutOfBoundsException(); // there is no child...
     }
 
-    virtual css::uno::Reference<css::accessibility::XAccessible>
-        SAL_CALL getAccessibleParent() override
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override
     {
         SolarMutexGuard aGuard;
         if (!m_pController)
@@ -739,8 +738,7 @@ public:
         return aRet;
     }
 
-    virtual css::uno::Reference<css::accessibility::XAccessibleRelationSet>
-        SAL_CALL getAccessibleRelationSet() override
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override
     {
         SolarMutexGuard aGuard;
         if (!m_pController)

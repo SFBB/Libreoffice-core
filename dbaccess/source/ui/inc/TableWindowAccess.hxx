@@ -19,7 +19,6 @@
 #pragma once
 
 #include "TableWindow.hxx"
-#include <com/sun/star/accessibility/XAccessibleRelationSet.hpp>
 #include <cppuhelper/implbase.hxx>
 #include <vcl/accessibility/vclxaccessiblecomponent.hxx>
 #include <vcl/vclptr.hxx>
@@ -28,45 +27,40 @@ using css::accessibility::AccessibleRelationType;
 
 namespace dbaui
 {
-    /** the class OTableWindowAccess represents the accessible object for table windows
-        like they are used in the QueryDesign and the RelationDesign
-    */
-    class OTableWindowAccess : public cppu::ImplInheritanceHelper<
-                                        VCLXAccessibleComponent,
-                                        css::accessibility::XAccessibleRelationSet>
-    {
-        VclPtr<OTableWindow>   m_pTable; // the window which I should give accessibility to
+/** the class OTableWindowAccess represents the accessible object for table windows
+    like they are used in the QueryDesign and the RelationDesign
+*/
+class OTableWindowAccess : public VCLXAccessibleComponent
+{
+    VclPtr<OTableWindow> m_pTable; // the window which I should give accessibility to
 
-        css::uno::Reference< css::accessibility::XAccessible > getParentChild(sal_Int64 _nIndex);
-    protected:
-        /** this function is called upon disposing the component
+    rtl::Reference<comphelper::OAccessible> getParentChild(sal_Int64 _nIndex);
+
+protected:
+    /** this function is called upon disposing the component
         */
-        virtual void SAL_CALL disposing() override;
+    virtual void SAL_CALL disposing() override;
 
-        virtual void ProcessWindowEvent( const VclWindowEvent& rVclWindowEvent ) override;
-    public:
-        OTableWindowAccess( OTableWindow* _pTable);
+    virtual void ProcessWindowEvent(const VclWindowEvent& rVclWindowEvent) override;
 
-        // XAccessibleContext
-        virtual sal_Int64 SAL_CALL getAccessibleChildCount(  ) override;
-        virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 i ) override;
-        virtual sal_Int64 SAL_CALL getAccessibleIndexInParent(  ) override;
-        virtual sal_Int16 SAL_CALL getAccessibleRole(  ) override;
-        virtual OUString SAL_CALL getAccessibleName(  ) override;
-        virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL getAccessibleRelationSet(  ) override;
+public:
+    OTableWindowAccess(OTableWindow* _pTable);
 
-        // XAccessibleComponent
-        virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleAtPoint( const css::awt::Point& aPoint ) override;
+    // XAccessibleContext
+    virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
+    virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
+    virtual sal_Int16 SAL_CALL getAccessibleRole() override;
+    virtual OUString SAL_CALL getAccessibleName() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
-        // XAccessibleExtendedComponent
-        virtual OUString SAL_CALL getTitledBorderText(  ) override;
+    // XAccessibleComponent
+    virtual css::uno::Reference<css::accessibility::XAccessible>
+        SAL_CALL getAccessibleAtPoint(const css::awt::Point& aPoint) override;
 
-        // XAccessibleRelationSet
-        virtual sal_Int32 SAL_CALL getRelationCount(  ) override;
-        virtual css::accessibility::AccessibleRelation SAL_CALL getRelation( sal_Int32 nIndex ) override;
-        virtual sal_Bool SAL_CALL containsRelation(AccessibleRelationType eRelationType) override;
-        virtual css::accessibility::AccessibleRelation SAL_CALL getRelationByType(AccessibleRelationType eRelationType) override;
-    };
+    // XAccessibleExtendedComponent
+    virtual OUString SAL_CALL getTitledBorderText() override;
+};
 }
 
 /* vim:set shiftwidth=4 softtabstop=4 expandtab: */

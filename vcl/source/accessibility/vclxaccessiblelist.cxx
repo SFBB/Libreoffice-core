@@ -21,7 +21,7 @@
 #include <accessibility/vclxaccessiblelist.hxx>
 #include <accessibility/vclxaccessiblelistitem.hxx>
 
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
@@ -431,15 +431,15 @@ void VCLXAccessibleList::ProcessWindowEvent (const VclWindowEvent& rVclWindowEve
     }
 }
 
- void VCLXAccessibleList::FillAccessibleRelationSet( utl::AccessibleRelationSetHelper& rRelationSet )
+ void VCLXAccessibleList::FillAccessibleRelationSet( AccessibleRelationSetHelper& rRelationSet )
 {
     VclPtr< ListBox > pBox = GetAs< ListBox >();
     if( m_aBoxType == LISTBOX  )
     {
         if (m_pListBoxHelper && (m_pListBoxHelper->GetStyle() & WB_DROPDOWN ) != WB_DROPDOWN)
         {
-            uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pBox->GetAccessible() };
-            rRelationSet.AddRelation( css::accessibility::AccessibleRelation( css::accessibility::AccessibleRelationType_MEMBER_OF, aSequence ) );
+            rRelationSet.AddRelation(css::accessibility::AccessibleRelationType_MEMBER_OF,
+                                     { pBox->GetAccessible() });
         }
     }
     else
@@ -541,7 +541,7 @@ sal_Int64 VCLXAccessibleList::implGetAccessibleChildCount()
     return nCount;
 }
 
-Reference<XAccessible> SAL_CALL VCLXAccessibleList::getAccessibleChild (sal_Int64 i)
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleList::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard aSolarGuard;
     ::osl::Guard< ::osl::Mutex > aGuard( GetMutex() );
@@ -563,7 +563,7 @@ Reference<XAccessible> SAL_CALL VCLXAccessibleList::getAccessibleChild (sal_Int6
     return xChild;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleList::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleList::GetAccessibleParent()
 {
     ::osl::Guard< ::osl::Mutex > aGuard( GetMutex() );
 

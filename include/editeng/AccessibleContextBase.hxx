@@ -25,7 +25,7 @@
 #include <editeng/editengdllapi.h>
 #include <rtl/ref.hxx>
 
-namespace utl { class AccessibleRelationSetHelper; }
+class AccessibleRelationSetHelper;
 
 namespace accessibility {
 
@@ -135,7 +135,7 @@ public:
         @throws css::uno::RuntimeException
     */
     void SetRelationSet (
-        const rtl::Reference< utl::AccessibleRelationSetHelper>& rxRelationSet);
+        const rtl::Reference< AccessibleRelationSetHelper>& rxRelationSet);
 
     //=====  XAccessibleContext  ==============================================
 
@@ -143,13 +143,9 @@ public:
     virtual sal_Int64 SAL_CALL
         getAccessibleChildCount() override;
 
-    /// Return the specified child or throw exception.
-    virtual css::uno::Reference< css::accessibility::XAccessible> SAL_CALL
-        getAccessibleChild (sal_Int64 nIndex) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
-    /// Return a reference to the parent.
-    virtual css::uno::Reference<css::accessibility::XAccessible>
-        SAL_CALL getAccessibleParent() override final;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override final;
 
     /// Return this object's role.
     virtual sal_Int16 SAL_CALL
@@ -163,9 +159,7 @@ public:
     virtual OUString SAL_CALL
         getAccessibleName() override;
 
-    /// Return NULL to indicate that an empty relation set.
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet> SAL_CALL
-        getAccessibleRelationSet() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
     /// Return the set of current states.
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;
@@ -213,7 +207,7 @@ protected:
     /** The relation set.  Relations can be set or removed by calling the
         <member>AddRelation</member> and <member>RemoveRelation</member> methods.
     */
-    rtl::Reference<utl::AccessibleRelationSetHelper> mxRelationSet;
+    rtl::Reference<AccessibleRelationSetHelper> mxRelationSet;
 
     // This method is called from the component helper base class while disposing.
     virtual void SAL_CALL disposing() override;

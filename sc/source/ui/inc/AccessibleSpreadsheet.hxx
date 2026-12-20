@@ -125,9 +125,7 @@ public:
 
     ///=====  XAccessibleContext  ==============================================
 
-    /// Return NULL to indicate that an empty relation set.
-    virtual css::uno::Reference<css::accessibility::XAccessibleRelationSet>
-        SAL_CALL getAccessibleRelationSet() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
     /// Return the set of current states.
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;

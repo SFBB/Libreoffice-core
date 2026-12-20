@@ -283,8 +283,7 @@ sal_Int64 SAL_CALL ScAccessibleTableBase::getAccessibleChildCount()
     return nMax;
 }
 
-uno::Reference< XAccessible > SAL_CALL
-    ScAccessibleTableBase::getAccessibleChild(sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible> ScAccessibleTableBase::GetAccessibleChild(sal_Int64 nIndex)
 {
     SolarMutexGuard aGuard;
     ensureAlive();
@@ -300,7 +299,10 @@ uno::Reference< XAccessible > SAL_CALL
     sal_Int32 nTemp(maRange.aEnd.Col() - maRange.aStart.Col() + 1);
     nRow = nIndex / nTemp;
     nColumn = nIndex % nTemp;
-    return getAccessibleCellAt(nRow, nColumn);
+    css::uno::Reference<XAccessible> xCell = getAccessibleCellAt(nRow, nColumn);
+    assert((!xCell.is() || dynamic_cast<comphelper::OAccessible*>(xCell.get()))
+           && "Cell accessible is not an OAccessible");
+    return rtl::Reference<OAccessible>(static_cast<comphelper::OAccessible*>(xCell.get()));
 }
 
 OUString
@@ -316,13 +318,6 @@ OUString ScAccessibleTableBase::createAccessibleName()
     if (mpDoc && mpDoc->GetName( maRange.aStart.Tab(), sCoreName ))
         sName = sName.replaceFirst("%1", sCoreName);
     return sName;
-}
-
-uno::Reference<XAccessibleRelationSet> SAL_CALL
-    ScAccessibleTableBase::getAccessibleRelationSet()
-{
-    OSL_FAIL("should be implemented in the abbreviated class");
-    return uno::Reference<XAccessibleRelationSet>();
 }
 
 sal_Int64 SAL_CALL ScAccessibleTableBase::getAccessibleStateSet()

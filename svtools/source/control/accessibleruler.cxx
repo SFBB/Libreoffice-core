@@ -64,12 +64,12 @@ sal_Int64 SAL_CALL SvtRulerAccessible::getAccessibleChildCount()
     return 0;
 }
 
-uno::Reference< XAccessible > SAL_CALL SvtRulerAccessible::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> SvtRulerAccessible::GetAccessibleChild(sal_Int64)
 {
-    return uno::Reference< XAccessible >();
+    return {};
 }
 
-uno::Reference< XAccessible > SAL_CALL SvtRulerAccessible::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> SvtRulerAccessible::GetAccessibleParent()
 {
     SolarMutexGuard aSolarGuard;
     return mpParent;
@@ -90,15 +90,6 @@ OUString SAL_CALL SvtRulerAccessible::getAccessibleName()
     SolarMutexGuard aSolarGuard;
     return msName;
 }
-
-/** Return empty uno::Reference to indicate that the relation set is not
-    supported.
-*/
-uno::Reference< XAccessibleRelationSet > SAL_CALL SvtRulerAccessible::getAccessibleRelationSet()
-{
-    return uno::Reference< XAccessibleRelationSet >();
-}
-
 
 sal_Int64 SAL_CALL SvtRulerAccessible::getAccessibleStateSet()
 {

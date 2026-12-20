@@ -29,7 +29,7 @@
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/IllegalAccessibleComponentStateException.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <sal/log.hxx>
 
 using ::com::sun::star::uno::Sequence;
@@ -66,7 +66,7 @@ void SAL_CALL AccessibleGridControlBase::disposing()
 
 // css::accessibility::XAccessibleContext
 
-css::uno::Reference< css::accessibility::XAccessible > SAL_CALL AccessibleGridControlBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleGridControlBase::GetAccessibleParent()
 {
     SolarMutexGuard g;
 
@@ -88,16 +88,6 @@ OUString SAL_CALL AccessibleGridControlBase::getAccessibleName()
 
     ensureAlive();
     return m_rTable.GetAccessibleObjectName(m_eObjType, 0, 0);
-}
-
-css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL
-AccessibleGridControlBase::getAccessibleRelationSet()
-{
-   SolarMutexGuard g;
-
-   ensureAlive();
-   // GridControl does not have relations.
-   return new utl::AccessibleRelationSetHelper;
 }
 
 sal_Int64 SAL_CALL

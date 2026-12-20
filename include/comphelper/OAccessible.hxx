@@ -27,8 +27,11 @@
 #include <cppuhelper/basemutex.hxx>
 #include <cppuhelper/compbase.hxx>
 #include <comphelper/comphelperdllapi.h>
+#include <rtl/ref.hxx>
 
 #include <unordered_map>
+
+class AccessibleRelationSetHelper;
 
 namespace comphelper
 {
@@ -63,6 +66,18 @@ public:
     virtual css::uno::Reference<com::sun::star::accessibility::XAccessibleContext>
         SAL_CALL getAccessibleContext() override final;
 
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() = 0;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) = 0;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet();
+
+    // XAccessibleContext methods, implemented using the above getters
+    virtual css::uno::Reference<css::accessibility::XAccessible>
+        SAL_CALL getAccessibleChild(sal_Int64 i) override final;
+    virtual css::uno::Reference<css::accessibility::XAccessible>
+        SAL_CALL getAccessibleParent() override final;
+    virtual css::uno::Reference<css::accessibility::XAccessibleRelationSet>
+        SAL_CALL getAccessibleRelationSet() override final;
+
     // XAccessibleEventBroadcaster
     virtual void SAL_CALL addAccessibleEventListener( const css::uno::Reference< css::accessibility::XAccessibleEventListener >& xListener ) override;
     virtual void SAL_CALL removeAccessibleEventListener( const css::uno::Reference< css::accessibility::XAccessibleEventListener >& xListener ) override;
@@ -77,6 +92,7 @@ public:
             a reference to this OAccessible object.</p>
     */
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent(  ) override;
+
     /** default implementation for retrieving the locale
         <p>This basic implementation returns the locale of the parent context,
         as retrieved via getAccessibleParent()->getAccessibleContext.</p>
@@ -123,11 +139,6 @@ protected:
         to be called from within the destructor of your derived class only!
     */
     void        ensureDisposed( );
-
-    /** shortcut for retrieving the context of the parent (returned by getAccessibleParent)
-    */
-    css::uno::Reference< css::accessibility::XAccessibleContext >
-                implGetParentContext();
 
     // access to the base class' broadcast helper/mutex
     ::osl::Mutex&                   GetMutex()                  { return m_aMutex; }

@@ -25,7 +25,7 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/IllegalAccessibleComponentStateException.hpp>
 #include <com/sun/star/awt/XWindow.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/accessibility/AccessibleBrowseBoxBase.hxx>
 #include <vcl/accessibility/AccessibleBrowseBoxObjType.hxx>
 #include <vcl/unohelp.hxx>
@@ -93,9 +93,7 @@ css::awt::Rectangle AccessibleBrowseBoxBase::implGetBounds()
     return vcl::unohelper::ConvertToAWTRect(implGetBoundingBox());
 }
 
-// css::accessibility::XAccessibleContext
-
-Reference< css::accessibility::XAccessible > SAL_CALL AccessibleBrowseBoxBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleBrowseBoxBase::GetAccessibleParent()
 {
     ::osl::MutexGuard aGuard( getMutex() );
     ensureIsAlive();
@@ -114,15 +112,6 @@ OUString SAL_CALL AccessibleBrowseBoxBase::getAccessibleName()
     ::osl::MutexGuard aGuard( getMutex() );
     ensureIsAlive();
     return maName;
-}
-
-Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL
-AccessibleBrowseBoxBase::getAccessibleRelationSet()
-{
-    ::osl::MutexGuard aGuard( getMutex() );
-    ensureIsAlive();
-    // BrowseBox does not have relations.
-    return new utl::AccessibleRelationSetHelper;
 }
 
 sal_Int64 SAL_CALL

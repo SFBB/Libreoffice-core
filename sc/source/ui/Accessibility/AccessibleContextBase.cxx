@@ -25,9 +25,9 @@
 #include <tools/color.hxx>
 #include <toolkit/helper/vclunohelper.hxx>
 #include <svl/hint.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/sequence.hxx>
 #include <cppuhelper/supportsservice.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <utility>
 #include <vcl/unohelp.hxx>
 #include <comphelper/accessibleeventnotifier.hxx>
@@ -139,8 +139,7 @@ sal_Int32 SAL_CALL ScAccessibleContextBase::getBackground(  )
 
 //=====  XAccessibleContext  ==================================================
 
-uno::Reference<XAccessible> SAL_CALL
-       ScAccessibleContextBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ScAccessibleContextBase::GetAccessibleParent()
 {
     return mpParent;
 }
@@ -191,12 +190,6 @@ OUString SAL_CALL
         }
     }
     return msName;
-}
-
-uno::Reference<XAccessibleRelationSet> SAL_CALL
-       ScAccessibleContextBase::getAccessibleRelationSet()
-{
-    return new utl::AccessibleRelationSetHelper();
 }
 
 sal_Int64 SAL_CALL ScAccessibleContextBase::getAccessibleStateSet()

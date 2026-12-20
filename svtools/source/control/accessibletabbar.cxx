@@ -28,8 +28,8 @@
 #include <com/sun/star/awt/XVclWindowPeer.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <cppuhelper/supportsservice.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <i18nlangtag/languagetag.hxx>
 #include <o3tl/safeint.hxx>
 #include <vcl/svapp.hxx>
@@ -173,8 +173,7 @@ sal_Int64 AccessibleTabBar::getAccessibleChildCount()
     return m_aAccessibleChildren.size();
 }
 
-
-Reference< XAccessible > AccessibleTabBar::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBar::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -208,8 +207,7 @@ Reference< XAccessible > AccessibleTabBar::getAccessibleChild( sal_Int64 i )
     return pChild;
 }
 
-
-Reference< XAccessible > AccessibleTabBar::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBar::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -271,13 +269,6 @@ OUString AccessibleTabBar::getAccessibleName(  )
         return m_pTabBar->GetAccessibleName();
 
     return OUString();
-}
-
-Reference< XAccessibleRelationSet > AccessibleTabBar::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
 }
 
 sal_Int64 AccessibleTabBar::getAccessibleStateSet(  )

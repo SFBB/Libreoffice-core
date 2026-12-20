@@ -39,8 +39,8 @@
 #include <com/sun/star/accessibility/AccessibleTextType.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/sequenceashashmap.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
 #include <vcl/settings.hxx>
 #include <i18nlangtag/languagetag.hxx>
@@ -537,7 +537,7 @@ sal_Int64 SAL_CALL AccessibleEditableTextPara::getAccessibleChildCount()
     return HaveChildren() ? 1 : 0;
 }
 
-uno::Reference< XAccessible > SAL_CALL AccessibleEditableTextPara::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleEditableTextPara::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard aGuard;
 
@@ -565,7 +565,7 @@ uno::Reference< XAccessible > SAL_CALL AccessibleEditableTextPara::getAccessible
     return aChild;
 }
 
-uno::Reference< XAccessible > SAL_CALL AccessibleEditableTextPara::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleEditableTextPara::GetAccessibleParent()
 {
     SAL_WARN_IF(!mpParent.is(), "editeng", "AccessibleEditableTextPara::getAccessibleParent: no frontend set, did somebody forgot to call AccessibleTextHelper::SetEventSource()?");
 
@@ -593,35 +593,32 @@ OUString SAL_CALL AccessibleEditableTextPara::getAccessibleName()
     return OUString();
 }
 
-uno::Reference< XAccessibleRelationSet > SAL_CALL AccessibleEditableTextPara::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper>
+AccessibleEditableTextPara::GetAccessibleRelationSet()
 {
     // #i27138# - provide relations CONTENT_FLOWS_FROM
     // and CONTENT_FLOWS_TO
     if ( mpParaManager )
     {
-        rtl::Reference<utl::AccessibleRelationSetHelper> pAccRelSetHelper =
-                                    new utl::AccessibleRelationSetHelper();
+        rtl::Reference<AccessibleRelationSetHelper> pAccRelSetHelper =
+                                    new AccessibleRelationSetHelper();
         sal_Int32 nMyParaIndex( GetParagraphIndex() );
         // relation CONTENT_FLOWS_FROM
         if ( nMyParaIndex > 0 &&
              mpParaManager->IsReferencable( nMyParaIndex - 1 ) )
         {
-            uno::Sequence<uno::Reference<XAccessible>> aSequence
-                { mpParaManager->GetChild( nMyParaIndex - 1 ).first.get() };
-            AccessibleRelation aAccRel(AccessibleRelationType_CONTENT_FLOWS_FROM,
-                                       aSequence );
-            pAccRelSetHelper->AddRelation( aAccRel );
+            pAccRelSetHelper->AddRelation(
+                AccessibleRelationType_CONTENT_FLOWS_FROM,
+                { mpParaManager->GetChild(nMyParaIndex - 1).first.get() });
         }
 
         // relation CONTENT_FLOWS_TO
         if ( (nMyParaIndex + 1) < mpParaManager->GetNum() &&
              mpParaManager->IsReferencable( nMyParaIndex + 1 ) )
         {
-            uno::Sequence<uno::Reference<XAccessible>> aSequence
-                { mpParaManager->GetChild( nMyParaIndex + 1 ).first.get() };
-            AccessibleRelation aAccRel(AccessibleRelationType_CONTENT_FLOWS_TO,
-                                       aSequence );
-            pAccRelSetHelper->AddRelation( aAccRel );
+            pAccRelSetHelper->AddRelation(
+                AccessibleRelationType_CONTENT_FLOWS_TO,
+                { mpParaManager->GetChild(nMyParaIndex + 1).first.get() });
         }
 
         return pAccRelSetHelper;
@@ -629,7 +626,7 @@ uno::Reference< XAccessibleRelationSet > SAL_CALL AccessibleEditableTextPara::ge
     else
     {
         // no relations, therefore empty
-        return uno::Reference< XAccessibleRelationSet >();
+        return {};
     }
 }
 

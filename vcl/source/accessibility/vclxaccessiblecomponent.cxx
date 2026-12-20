@@ -32,7 +32,7 @@
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
 #include <tools/debug.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/menu.hxx>
 
@@ -347,7 +347,7 @@ void VCLXAccessibleComponent::disposing()
 
 vcl::Window* VCLXAccessibleComponent::GetWindow() const { return m_xWindow; }
 
-void VCLXAccessibleComponent::FillAccessibleRelationSet( utl::AccessibleRelationSetHelper& rRelationSet )
+void VCLXAccessibleComponent::FillAccessibleRelationSet( AccessibleRelationSetHelper& rRelationSet )
 {
     VclPtr<vcl::Window> pWindow = GetWindow();
     if ( !pWindow )
@@ -356,22 +356,22 @@ void VCLXAccessibleComponent::FillAccessibleRelationSet( utl::AccessibleRelation
     vcl::Window *pLabeledBy = pWindow->GetAccessibleRelationLabeledBy();
     if ( pLabeledBy && pLabeledBy != pWindow )
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pLabeledBy->GetAccessible() };
-        rRelationSet.AddRelation(accessibility::AccessibleRelation(accessibility::AccessibleRelationType_LABELED_BY, aSequence));
+        rRelationSet.AddRelation(accessibility::AccessibleRelationType_LABELED_BY,
+                                 { pLabeledBy->GetAccessible() });
     }
 
     vcl::Window* pLabelFor = pWindow->GetAccessibleRelationLabelFor();
     if ( pLabelFor && pLabelFor != pWindow )
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pLabelFor->GetAccessible() };
-        rRelationSet.AddRelation(accessibility::AccessibleRelation(accessibility::AccessibleRelationType_LABEL_FOR, aSequence));
+        rRelationSet.AddRelation(accessibility::AccessibleRelationType_LABEL_FOR,
+                                 { pLabelFor->GetAccessible() });
     }
 
     vcl::Window* pMemberOf = pWindow->GetAccessibleRelationMemberOf();
     if ( pMemberOf && pMemberOf != pWindow )
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pMemberOf->GetAccessible() };
-        rRelationSet.AddRelation(accessibility::AccessibleRelation(accessibility::AccessibleRelationType_MEMBER_OF, aSequence));
+        rRelationSet.AddRelation(accessibility::AccessibleRelationType_MEMBER_OF,
+                                 { pMemberOf->GetAccessible() });
     }
 }
 
@@ -493,7 +493,7 @@ sal_Int64 VCLXAccessibleComponent::getAccessibleChildCount()
     return nChildren;
 }
 
-uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleComponent::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -510,7 +510,7 @@ uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessi
     return {};
 }
 
-uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleComponent::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -576,11 +576,11 @@ OUString VCLXAccessibleComponent::getAccessibleId(  )
     return aId;
 }
 
-uno::Reference< accessibility::XAccessibleRelationSet > VCLXAccessibleComponent::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> VCLXAccessibleComponent::GetAccessibleRelationSet()
 {
     OExternalLockGuard aGuard( this );
 
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper = new AccessibleRelationSetHelper;
     FillAccessibleRelationSet( *pRelationSetHelper );
     return pRelationSetHelper;
 }

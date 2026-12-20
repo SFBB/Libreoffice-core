@@ -58,7 +58,7 @@
 #include <IDocumentRedlineAccess.hxx>
 #include "acchyperlink.hxx"
 #include "acchypertextdata.hxx"
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
 #include <comphelper/accessibletexthelper.hxx>
 #include <algorithm>
@@ -675,13 +675,13 @@ lang::Locale SAL_CALL SwAccessibleParagraph::getLocale()
 }
 
 // #i27138# - paragraphs are in relation CONTENT_FLOWS_FROM and/or CONTENT_FLOWS_TO
-uno::Reference<XAccessibleRelationSet> SAL_CALL SwAccessibleParagraph::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> SwAccessibleParagraph::GetAccessibleRelationSet()
 {
     SolarMutexGuard aGuard;
 
     ThrowIfDisposed();
 
-    rtl::Reference<utl::AccessibleRelationSetHelper> pHelper = new utl::AccessibleRelationSetHelper();
+    rtl::Reference<AccessibleRelationSetHelper> pHelper = new AccessibleRelationSetHelper();
 
     const SwTextFrame* pTextFrame = GetTextFrame();
     if (!pTextFrame)
@@ -690,17 +690,15 @@ uno::Reference<XAccessibleRelationSet> SAL_CALL SwAccessibleParagraph::getAccess
     const SwContentFrame* pPrevContentFrame( pTextFrame->FindPrevCnt() );
     if ( pPrevContentFrame )
     {
-        uno::Sequence<uno::Reference<XAccessible>> aSequence { GetMap()->GetContext(pPrevContentFrame) };
-        AccessibleRelation aAccRel(AccessibleRelationType_CONTENT_FLOWS_FROM, aSequence);
-        pHelper->AddRelation( aAccRel );
+        pHelper->AddRelation(AccessibleRelationType_CONTENT_FLOWS_FROM,
+                             { GetMap()->GetContext(pPrevContentFrame) });
     }
 
     const SwContentFrame* pNextContentFrame( pTextFrame->FindNextCnt( true ) );
     if ( pNextContentFrame )
     {
-        uno::Sequence<uno::Reference<XAccessible>> aSequence { GetMap()->GetContext(pNextContentFrame) };
-        AccessibleRelation aAccRel(AccessibleRelationType_CONTENT_FLOWS_TO, aSequence);
-        pHelper->AddRelation( aAccRel );
+        pHelper->AddRelation(AccessibleRelationType_CONTENT_FLOWS_TO,
+                             { GetMap()->GetContext(pNextContentFrame) });
     }
 
     return pHelper;

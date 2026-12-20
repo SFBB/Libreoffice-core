@@ -27,8 +27,7 @@
 #include <editeng/AccessibleStaticTextBase.hxx>
 #include <comphelper/uno3.hxx>
 
-namespace utl { class AccessibleRelationSetHelper; }
-
+class AccessibleRelationSetHelper;
 class ScTabViewShell;
 class ScAccessibleDocument;
 
@@ -94,16 +93,13 @@ public:
 
     /// Return the specified child or NULL if index is invalid.
     /// override to calculate this on demand
-    virtual css::uno::Reference< css::accessibility::XAccessible> SAL_CALL
-        getAccessibleChild(sal_Int64 nIndex) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
     /// Return the set of current states.
     virtual sal_Int64 SAL_CALL
         getAccessibleStateSet() override;
 
-    virtual css::uno::Reference<
-        css::accessibility::XAccessibleRelationSet> SAL_CALL
-           getAccessibleRelationSet() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
     // Override this method to handle cell's ParaIndent attribute specially.
     virtual css::uno::Sequence< css::beans::PropertyValue > SAL_CALL getCharacterAttributes( sal_Int32 nIndex, const css::uno::Sequence< OUString >& aRequestedAttributes ) override;
@@ -123,14 +119,14 @@ private:
 
     ::std::unique_ptr< SvxEditSource > CreateEditSource(ScTabViewShell* pViewShell, ScAddress aCell, ScSplitPos eSplitPos);
 
-    void FillDependents(utl::AccessibleRelationSetHelper* pRelationSet);
-    void FillPrecedents(utl::AccessibleRelationSetHelper* pRelationSet);
+    void FillDependents(AccessibleRelationSetHelper* pRelationSet);
+    void FillPrecedents(AccessibleRelationSetHelper* pRelationSet);
     void AddRelation(const ScAddress& rCell,
         const AccessibleRelationType eRelationType,
-        ::utl::AccessibleRelationSetHelper* pRelationSet);
+        AccessibleRelationSetHelper* pRelationSet);
     void AddRelation(const ScRange& rRange,
         const AccessibleRelationType eRelationType,
-        ::utl::AccessibleRelationSetHelper* pRelationSet);
+        AccessibleRelationSetHelper* pRelationSet);
     bool IsFormulaMode();
     bool IsDropdown() const;
 };

@@ -61,8 +61,7 @@ public:
     // XAccessibleContext
 
     /** @return  A reference to the parent accessible object. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleParent() override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
 
     /** @return
             The description of this object.
@@ -73,12 +72,6 @@ public:
             The name of this object.
     */
     virtual OUString SAL_CALL getAccessibleName() override;
-
-    /** @return
-            The relation set (the GridControl does not have one).
-    */
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL
-        getAccessibleRelationSet() override;
 
     /** @return  The set of current states. */
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;

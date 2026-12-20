@@ -44,8 +44,8 @@
 
 #include <vcl/svapp.hxx>
 #include <vcl/window.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <svx/svdview.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/diagnose_ex.hxx>
 #include <cppuhelper/queryinterface.hxx>
 #include <comphelper/sequence.hxx>
@@ -320,8 +320,7 @@ sal_Int64 SAL_CALL
 /** Forward the request to the shape.  Return the requested shape or throw
     an exception for a wrong index.
 */
-uno::Reference<XAccessible> SAL_CALL
-    AccessibleShape::getAccessibleChild (sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible> AccessibleShape::GetAccessibleChild(sal_Int64 nIndex)
 {
     ensureAlive();
 
@@ -349,21 +348,19 @@ uno::Reference<XAccessible> SAL_CALL
     return pChild;
 }
 
-uno::Reference<XAccessibleRelationSet> SAL_CALL
-    AccessibleShape::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> AccessibleShape::GetAccessibleRelationSet()
 {
     ::osl::MutexGuard aGuard (m_aMutex);
     if (mpParent == nullptr)
-        return uno::Reference<XAccessibleRelationSet>();
+        return {};
 
-    rtl::Reference<::utl::AccessibleRelationSetHelper> pRelationSet = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSet = new AccessibleRelationSetHelper;
 
     //this mxshape is the captioned shape
-    uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { mpParent->GetAccessibleCaption(mxShape) };
-    if(aSequence[0])
+    std::vector<rtl::Reference<comphelper::OAccessible>> aTargets { mpParent->GetAccessibleCaption(mxShape) };
+    if (aTargets.at(0).is())
     {
-        pRelationSet->AddRelation(
-                                  AccessibleRelation(AccessibleRelationType_DESCRIBED_BY, aSequence));
+        pRelationSet->AddRelation(AccessibleRelationType_DESCRIBED_BY, aTargets);
     }
     return pRelationSet;
 }

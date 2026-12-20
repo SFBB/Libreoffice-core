@@ -34,6 +34,7 @@
 #include <com/sun/star/sheet/XSpreadsheetDocument.hpp>
 #include <com/sun/star/sheet/XSpreadsheet.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <svx/AccessibleTextHelper.hxx>
 #include <editeng/editview.hxx>
 #include <editeng/editeng.hxx>
@@ -47,7 +48,6 @@
 #include <document.hxx>
 #include <AccessibleDocument.hxx>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/XAccessibleText.hpp>
 
 using ::com::sun::star::lang::IndexOutOfBoundsException;
@@ -217,8 +217,7 @@ sal_Int64 SAL_CALL
     return mpTextHelper->GetChildCount();
 }
 
-uno::Reference< XAccessible > SAL_CALL
-    ScAccessibleEditObject::getAccessibleChild(sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible> ScAccessibleEditObject::GetAccessibleChild(sal_Int64 nIndex)
 {
     SolarMutexGuard aGuard;
     ensureAlive();
@@ -454,28 +453,24 @@ void SAL_CALL ScAccessibleEditObject::deselectAccessibleChild(sal_Int64)
 {
 }
 
-uno::Reference< XAccessibleRelationSet > ScAccessibleEditObject::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> ScAccessibleEditObject::GetAccessibleRelationSet()
 {
     SolarMutexGuard aGuard;
     vcl::Window* pWindow = mpWindow;
-    rtl::Reference<utl::AccessibleRelationSetHelper> rRelationSet = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> rRelationSet = new AccessibleRelationSetHelper;
     if ( pWindow )
     {
         vcl::Window *pLabeledBy = pWindow->GetAccessibleRelationLabeledBy();
         if ( pLabeledBy && pLabeledBy != pWindow )
-        {
-            uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pLabeledBy->GetAccessible() };
-            rRelationSet->AddRelation( AccessibleRelation( AccessibleRelationType_LABELED_BY, aSequence ) );
-        }
+            rRelationSet->AddRelation(AccessibleRelationType_LABELED_BY,
+                                      { pLabeledBy->GetAccessible() });
         vcl::Window* pMemberOf = pWindow->GetAccessibleRelationMemberOf();
         if ( pMemberOf && pMemberOf != pWindow )
-        {
-            uno::Sequence< uno::Reference<css::accessibility::XAccessible> > aSequence { pMemberOf->GetAccessible() };
-            rRelationSet->AddRelation( AccessibleRelation( AccessibleRelationType_MEMBER_OF, aSequence ) );
-        }
+            rRelationSet->AddRelation(AccessibleRelationType_MEMBER_OF,
+                                      { pMemberOf->GetAccessible() });
         return rRelationSet;
     }
-    return uno::Reference< XAccessibleRelationSet >();
+    return {};
 }
 
 AbsoluteScreenPixelRectangle ScAccessibleEditControlObject::GetBoundingBoxOnScreen()
@@ -519,11 +514,12 @@ void SAL_CALL ScAccessibleEditControlObject::disposing()
     m_pController = nullptr;
 }
 
-uno::Reference< XAccessibleRelationSet > ScAccessibleEditControlObject::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper>
+ScAccessibleEditControlObject::GetAccessibleRelationSet()
 {
     SolarMutexGuard aGuard;
     if (!m_pController || !m_pController->GetDrawingArea())
-        return uno::Reference< XAccessibleRelationSet >();
+        return {};
     return m_pController->GetDrawingArea()->get_accessible_relation_set();
 }
 

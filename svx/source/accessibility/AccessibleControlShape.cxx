@@ -33,9 +33,9 @@
 #include <com/sun/star/reflection/ProxyFactory.hpp>
 #include <com/sun/star/util/XModeChangeBroadcaster.hpp>
 #include <com/sun/star/container/XContainer.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/processfactory.hxx>
 #include <comphelper/property.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <svx/IAccessibleParent.hxx>
 #include <svx/svdouno.hxx>
 #include <svx/ShapeTypeHandler.hxx>
@@ -494,9 +494,9 @@ sal_Int64 SAL_CALL AccessibleControlShape::getAccessibleChildCount( )
     }
 }
 
-Reference< XAccessible > SAL_CALL AccessibleControlShape::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleControlShape::GetAccessibleChild(sal_Int64 i)
 {
-    Reference< XAccessible > xChild;
+    rtl::Reference<comphelper::OAccessible> pChild;
     if ( !m_xUnoControl.is() )
     {
         throw IndexOutOfBoundsException();
@@ -504,7 +504,7 @@ Reference< XAccessible > SAL_CALL AccessibleControlShape::getAccessibleChild( sa
     if (!isControlInAliveMode())
     {
         // no special action required when in design mode - let the base class handle this
-        xChild = AccessibleShape::getAccessibleChild( i );
+        pChild = AccessibleShape::GetAccessibleChild(i);
     }
     else
     {
@@ -516,45 +516,43 @@ Reference< XAccessible > SAL_CALL AccessibleControlShape::getAccessibleChild( sa
                    "accessible already dead! How this!");
         if (isAlive() && m_pControlAccessible.is())
         {
-            Reference<XAccessible> xInnerChild(m_pControlAccessible->getAccessibleChild(i));
-            OSL_ENSURE(xInnerChild.is(), "AccessibleControlShape::getAccessibleChild: control "
+            rtl::Reference<comphelper::OAccessible> pInnerChild(
+                m_pControlAccessible->GetAccessibleChild(i));
+            OSL_ENSURE(pInnerChild.is(), "AccessibleControlShape::GetAccessibleChild: control "
                                          "accessible returned nonsense!");
-            if ( xInnerChild.is() )
+            if (pInnerChild.is())
             {
                 // we need to wrap this inner child into an own implementation
-                xChild = m_pChildManager->getAccessibleWrapperFor( xInnerChild );
+                pChild = m_pChildManager->getAccessibleWrapperFor(pInnerChild);
             }
         }
     }
 
 #if OSL_DEBUG_LEVEL > 0
     sal_Int64 nChildIndex = -1;
-    Reference< XAccessibleContext > xContext;
-    if ( xChild.is() )
-        xContext = xChild->getAccessibleContext( );
-    if ( xContext.is() )
-        nChildIndex = xContext->getAccessibleIndexInParent( );
+    if (pChild.is())
+        nChildIndex = pChild->getAccessibleIndexInParent();
     SAL_WARN_IF( nChildIndex != i, "svx", "AccessibleControlShape::getAccessibleChild: index mismatch,"
             " nChildIndex=" << nChildIndex << " vs i=" << i );
 #endif
-    return xChild;
+    return pChild;
 }
 
-Reference< XAccessibleRelationSet > SAL_CALL AccessibleControlShape::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> AccessibleControlShape::GetAccessibleRelationSet()
 {
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper = new AccessibleRelationSetHelper;
     ensureControlModelAccess();
     AccessibleControlShape* pCtlAccShape = GetLabeledByControlShape();
     if(pCtlAccShape)
     {
-        css::uno::Sequence<css::uno::Reference<XAccessible>> aSequence { pCtlAccShape };
+        std::vector<rtl::Reference<comphelper::OAccessible>> aTargets { pCtlAccShape };
         if( getAccessibleRole() == AccessibleRole::RADIO_BUTTON )
         {
-            pRelationSetHelper->AddRelation( AccessibleRelation( AccessibleRelationType_MEMBER_OF, aSequence ) );
+            pRelationSetHelper->AddRelation(AccessibleRelationType_MEMBER_OF, aTargets);
         }
         else
         {
-            pRelationSetHelper->AddRelation( AccessibleRelation( AccessibleRelationType_LABELED_BY, aSequence ) );
+            pRelationSetHelper->AddRelation(AccessibleRelationType_LABELED_BY, aTargets);
         }
     }
     return pRelationSetHelper;

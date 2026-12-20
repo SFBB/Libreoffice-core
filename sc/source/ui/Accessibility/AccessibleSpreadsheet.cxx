@@ -28,11 +28,11 @@
 #include <gridwin.hxx>
 
 #include <o3tl/safeint.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleTableModelChangeType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/accessibletexthelper.hxx>
 #include <sal/log.hxx>
 #include <tools/gen.hxx>
@@ -1039,14 +1039,14 @@ sal_Int32 SAL_CALL ScAccessibleSpreadsheet::getBackground(  )
 
     //=====  XAccessibleContext  ==============================================
 
-uno::Reference<XAccessibleRelationSet> SAL_CALL ScAccessibleSpreadsheet::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> ScAccessibleSpreadsheet::GetAccessibleRelationSet()
 {
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSet;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSet;
     if(mpAccDoc)
         pRelationSet = mpAccDoc->GetRelationSet(nullptr);
     if (pRelationSet)
         return pRelationSet;
-    return new utl::AccessibleRelationSetHelper();
+    return new AccessibleRelationSetHelper();
 }
 
 sal_Int64 SAL_CALL ScAccessibleSpreadsheet::getAccessibleStateSet()

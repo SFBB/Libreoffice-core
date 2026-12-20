@@ -135,8 +135,7 @@ public:
 
     /// Return the specified child or NULL if index is invalid.
     /// override to calculate this on demand
-    virtual css::uno::Reference< css::accessibility::XAccessible> SAL_CALL
-        getAccessibleChild(sal_Int64 nIndex) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
     virtual sal_Bool SAL_CALL selectRow( sal_Int32 row ) override;
     virtual sal_Bool SAL_CALL selectColumn( sal_Int32 column ) override;
     virtual sal_Bool SAL_CALL unselectRow( sal_Int32 row ) override;
@@ -152,10 +151,6 @@ protected:
         createAccessibleName() override;
 
 public:
-    /// Return NULL to indicate that an empty relation set.
-    virtual css::uno::Reference<css::accessibility::XAccessibleRelationSet> SAL_CALL
-        getAccessibleRelationSet() override;
-
     /// Return the set of current states.
     // perhaps sometimes to be implemented
     virtual sal_Int64 SAL_CALL

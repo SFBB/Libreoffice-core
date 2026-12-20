@@ -53,7 +53,7 @@ sal_Int64 SAL_CALL ThumbnailViewAcc::getAccessibleChildCount()
     return mpThumbnailView->ImplGetVisibleItemCount();
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ThumbnailViewAcc::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> ThumbnailViewAcc::GetAccessibleChild(sal_Int64 i)
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -70,7 +70,7 @@ uno::Reference< accessibility::XAccessible > SAL_CALL ThumbnailViewAcc::getAcces
     return xRet;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ThumbnailViewAcc::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ThumbnailViewAcc::GetAccessibleParent()
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -103,12 +103,6 @@ OUString SAL_CALL ThumbnailViewAcc::getAccessibleName()
     }
 
     return aRet;
-}
-
-uno::Reference< accessibility::XAccessibleRelationSet > SAL_CALL ThumbnailViewAcc::getAccessibleRelationSet()
-{
-    ThrowIfDisposed();
-    return uno::Reference< accessibility::XAccessibleRelationSet >();
 }
 
 sal_Int64 SAL_CALL ThumbnailViewAcc::getAccessibleStateSet()

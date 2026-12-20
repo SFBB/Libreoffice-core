@@ -27,12 +27,12 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/datatransfer/clipboard/XClipboard.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <i18nlangtag/languagetag.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
 #include <vcl/unohelp2.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <svdata.hxx>
 #include <strings.hrc>
 
@@ -204,7 +204,7 @@ sal_Int64 SAL_CALL AccessibleListBoxEntry::getAccessibleChildCount(  )
     return nCount;
 }
 
-Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleListBoxEntry::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard( m_aMutex );
@@ -253,8 +253,7 @@ rtl::Reference<comphelper::OAccessible> AccessibleListBoxEntry::implGetParentAcc
     return pParent;
 }
 
-
-Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleListBoxEntry::GetAccessibleParent()
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard( m_aMutex );
@@ -355,7 +354,7 @@ OUString SAL_CALL AccessibleListBoxEntry::getAccessibleName(  )
     return implGetText();
 }
 
-Reference< XAccessibleRelationSet > SAL_CALL AccessibleListBoxEntry::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> AccessibleListBoxEntry::GetAccessibleRelationSet()
 {
     rtl::Reference<comphelper::OAccessible> pParent;
     if ( m_aEntryPath.size() > 1 ) // not a root entry
@@ -363,10 +362,8 @@ Reference< XAccessibleRelationSet > SAL_CALL AccessibleListBoxEntry::getAccessib
     if (!pParent.is())
         return nullptr;
 
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper = new utl::AccessibleRelationSetHelper;
-    Sequence<Reference<XAccessible>> aSequence{ pParent };
-    pRelationSetHelper->AddRelation(
-        AccessibleRelation( AccessibleRelationType_NODE_CHILD_OF, aSequence ) );
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper = new AccessibleRelationSetHelper;
+    pRelationSetHelper->AddRelation(AccessibleRelationType_NODE_CHILD_OF, { pParent });
     return pRelationSetHelper;
 }
 

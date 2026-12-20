@@ -25,6 +25,7 @@
 #include <com/sun/star/drawing/XShape.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/diagnose_ex.hxx>
 #include <vcl/svapp.hxx>
 
@@ -65,7 +66,7 @@ public:
 
     /// @throws IndexOutOfBoundsException
     /// @throws RuntimeException
-    Reference< XAccessible > getAccessibleChild(sal_Int64 i);
+    rtl::Reference<AccessibleCell> getAccessibleChild(sal_Int64 i);
     /// @throws IndexOutOfBoundsException
     void getColumnAndRow( sal_Int64 nChildIndex, sal_Int32& rnColumn, sal_Int32& rnRow );
 
@@ -161,8 +162,7 @@ rtl::Reference< AccessibleCell > AccessibleTableShapeImpl::getAccessibleCell (sa
     return xChild;
 }
 
-
-Reference< XAccessible > AccessibleTableShapeImpl::getAccessibleChild(sal_Int64 nChildIndex)
+rtl::Reference<AccessibleCell> AccessibleTableShapeImpl::getAccessibleChild(sal_Int64 nChildIndex)
 {
     sal_Int32 nColumn = 0, nRow = 0;
     getColumnAndRow( nChildIndex, nColumn, nRow );
@@ -361,8 +361,7 @@ sal_Int64 SAL_CALL AccessibleTableShape::getAccessibleChildCount( )
     return mxImpl->mxTable.is() ? static_cast<sal_Int64>(mxImpl->mxTable->getRowCount()) * static_cast<sal_Int64>(mxImpl->mxTable->getColumnCount()) : 0;
 }
 
-
-Reference< XAccessible > SAL_CALL AccessibleTableShape::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleTableShape::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard aSolarGuard;
     ensureAlive();
@@ -959,12 +958,12 @@ sal_Int64 SAL_CALL AccessibleTableHeaderShape::getAccessibleChildCount( )
     return static_cast<sal_Int64>(getAccessibleRowCount()) * static_cast<sal_Int64>(getAccessibleColumnCount());
 }
 
-Reference< XAccessible > SAL_CALL AccessibleTableHeaderShape::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleTableHeaderShape::GetAccessibleChild(sal_Int64 i)
 {
-    return mpTable->getAccessibleChild( i );
+    return mpTable->GetAccessibleChild(i);
 }
 
-Reference< XAccessible > SAL_CALL AccessibleTableHeaderShape::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleTableHeaderShape::GetAccessibleParent()
 {
     return {};
 }
@@ -994,9 +993,10 @@ sal_Int64 SAL_CALL AccessibleTableHeaderShape::getAccessibleStateSet()
     return mpTable->getAccessibleStateSet();
 }
 
-Reference< XAccessibleRelationSet > SAL_CALL AccessibleTableHeaderShape::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper>
+AccessibleTableHeaderShape::GetAccessibleRelationSet()
 {
-    return mpTable->getAccessibleRelationSet();
+    return mpTable->GetAccessibleRelationSet();
 }
 
 Locale SAL_CALL AccessibleTableHeaderShape::getLocale()

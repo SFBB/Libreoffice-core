@@ -19,7 +19,7 @@
 
 #include <accessibility/vclxaccessibleradiobutton.hxx>
 
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/accessiblecontexthelper.hxx>
 #include <comphelper/accessiblekeybindinghelper.hxx>
 #include <comphelper/sequence.hxx>
@@ -67,7 +67,7 @@ void VCLXAccessibleRadioButton::ProcessWindowEvent( const VclWindowEvent& rVclWi
 }
 
 
-void VCLXAccessibleRadioButton::FillAccessibleRelationSet( utl::AccessibleRelationSetHelper& rRelationSet )
+void VCLXAccessibleRadioButton::FillAccessibleRelationSet( AccessibleRelationSetHelper& rRelationSet )
 {
     VCLXAccessibleTextComponent::FillAccessibleRelationSet( rRelationSet );
 
@@ -78,12 +78,11 @@ void VCLXAccessibleRadioButton::FillAccessibleRelationSet( utl::AccessibleRelati
     std::vector< VclPtr<RadioButton> > aGroup(pRadioButton->GetRadioButtonGroup());
     if (!aGroup.empty())
     {
-        std::vector<Reference<css::accessibility::XAccessible>> aVec;
+        std::vector<rtl::Reference<comphelper::OAccessible>> aVec;
         aVec.reserve(aGroup.size());
         std::transform(aGroup.begin(), aGroup.end(), std::back_inserter(aVec),
             [](const VclPtr<RadioButton>& rxItem) { return rxItem->GetAccessible(); });
-        rRelationSet.AddRelation(AccessibleRelation(AccessibleRelationType_MEMBER_OF,
-                                                    comphelper::containerToSequence(aVec)));
+        rRelationSet.AddRelation(AccessibleRelationType_MEMBER_OF, aVec);
     }
 }
 

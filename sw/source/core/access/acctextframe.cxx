@@ -30,14 +30,13 @@
 #include <frmfmt.hxx>
 #include <flyfrm.hxx>
 #include <accmap.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <hints.hxx>
 #include "acctextframe.hxx"
 
 using namespace ::com::sun::star;
 using namespace ::com::sun::star::accessibility;
 
-using utl::AccessibleRelationSetHelper;
 using ::com::sun::star::accessibility::XAccessibleContext;
 
 SwAccessibleTextFrame::SwAccessibleTextFrame(
@@ -242,13 +241,7 @@ SwFlyFrame* SwAccessibleTextFrame::getFlyFrame() const
     return pFlyFrame;
 }
 
-AccessibleRelation SwAccessibleTextFrame::makeRelation(AccessibleRelationType eType, const SwFlyFrame* pFrame )
-{
-    uno::Sequence<uno::Reference<XAccessible>> aSequence { GetMap()->GetContext(pFrame) };
-    return AccessibleRelation(eType, aSequence);
-}
-
-uno::Reference<XAccessibleRelationSet> SAL_CALL SwAccessibleTextFrame::getAccessibleRelationSet( )
+rtl::Reference<AccessibleRelationSetHelper> SwAccessibleTextFrame::GetAccessibleRelationSet()
 {
     SolarMutexGuard aGuard;
 
@@ -263,13 +256,13 @@ uno::Reference<XAccessibleRelationSet> SAL_CALL SwAccessibleTextFrame::getAccess
 
     const SwFlyFrame* pPrevFrame = pFlyFrame->GetPrevLink();
     if( pPrevFrame != nullptr )
-        pHelper->AddRelation( makeRelation(
-            AccessibleRelationType_CONTENT_FLOWS_FROM, pPrevFrame ) );
+        pHelper->AddRelation(AccessibleRelationType_CONTENT_FLOWS_FROM,
+                             { GetMap()->GetContext(pPrevFrame) });
 
     const SwFlyFrame* pNextFrame = pFlyFrame->GetNextLink();
     if( pNextFrame != nullptr )
-        pHelper->AddRelation( makeRelation(
-            AccessibleRelationType_CONTENT_FLOWS_TO, pNextFrame ) );
+        pHelper->AddRelation(AccessibleRelationType_CONTENT_FLOWS_TO,
+                             { GetMap()->GetContext(pNextFrame) });
 
     return pHelper;
 }

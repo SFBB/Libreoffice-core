@@ -26,7 +26,7 @@
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/IllegalAccessibleComponentStateException.hpp>
 
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <cppuhelper/supportsservice.hxx>
 #include <osl/mutex.hxx>
 #include <rtl/ref.hxx>
@@ -62,7 +62,7 @@ AccessibleContextBase::AccessibleContextBase (
     mnStateSet |= AccessibleStateType::SELECTABLE;
 
     // Create the relation set.
-    mxRelationSet = new ::utl::AccessibleRelationSetHelper ();
+    mxRelationSet = new AccessibleRelationSetHelper ();
 }
 
 AccessibleContextBase::~AccessibleContextBase()
@@ -126,7 +126,7 @@ bool AccessibleContextBase::GetState (sal_Int64 aState)
 
 
 void AccessibleContextBase::SetRelationSet (
-    const rtl::Reference<utl::AccessibleRelationSetHelper>& rxNewRelationSet)
+    const rtl::Reference<AccessibleRelationSetHelper>& rxNewRelationSet)
 {
     // Try to emit some meaningful events indicating differing relations in
     // both sets.
@@ -161,8 +161,7 @@ sal_Int64 SAL_CALL
 /** Forward the request to the shape.  Return the requested shape or throw
     an exception for a wrong index.
 */
-uno::Reference<XAccessible> SAL_CALL
-    AccessibleContextBase::getAccessibleChild (sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible> AccessibleContextBase::GetAccessibleChild(sal_Int64 nIndex)
 {
     ensureAlive();
     throw lang::IndexOutOfBoundsException (
@@ -176,8 +175,7 @@ rtl::Reference<comphelper::OAccessible> AccessibleContextBase::implGetAccessible
     return mpParent;
 }
 
-uno::Reference<XAccessible> SAL_CALL
-       AccessibleContextBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleContextBase::GetAccessibleParent()
 {
     return implGetAccessibleParent();
 }
@@ -218,8 +216,7 @@ OUString SAL_CALL
 
 /** Return a copy of the relation set.
 */
-uno::Reference<XAccessibleRelationSet> SAL_CALL
-       AccessibleContextBase::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> AccessibleContextBase::GetAccessibleRelationSet()
 {
     ensureAlive();
 
@@ -229,7 +226,7 @@ uno::Reference<XAccessibleRelationSet> SAL_CALL
         return mxRelationSet->Clone();
     }
     else
-        return uno::Reference<XAccessibleRelationSet>(nullptr);
+        return {};
 }
 
 

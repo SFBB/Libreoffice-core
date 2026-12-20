@@ -19,6 +19,8 @@
 
 #include "accessiblewrapper.hxx"
 
+#include <comphelper/accessiblerelationsethelper.hxx>
+
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 
@@ -340,14 +342,14 @@ sal_Int64 SAL_CALL OAccessibleWrapper::getAccessibleChildCount()
     return m_pInnerAccessible->getAccessibleChildCount();
 }
 
-Reference<XAccessible> SAL_CALL OAccessibleWrapper::getAccessibleChild(sal_Int64 i)
+rtl::Reference<comphelper::OAccessible> OAccessibleWrapper::GetAccessibleChild(sal_Int64 i)
 {
     // get the child of the wrapped component
-    Reference<XAccessible> xInnerChild = m_pInnerAccessible->getAccessibleChild(i);
-    return m_xChildMapper->getAccessibleWrapperFor(xInnerChild);
+    rtl::Reference<comphelper::OAccessible> pInnerChild = m_pInnerAccessible->GetAccessibleChild(i);
+    return m_xChildMapper->getAccessibleWrapperFor(pInnerChild);
 }
 
-Reference<XAccessible> SAL_CALL OAccessibleWrapper::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> OAccessibleWrapper::GetAccessibleParent()
 {
     return m_pParentAccessible;
 }
@@ -372,9 +374,9 @@ OUString SAL_CALL OAccessibleWrapper::getAccessibleName()
     return m_pInnerAccessible->getAccessibleName();
 }
 
-Reference<XAccessibleRelationSet> SAL_CALL OAccessibleWrapper::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> OAccessibleWrapper::GetAccessibleRelationSet()
 {
-    return m_pInnerAccessible->getAccessibleRelationSet();
+    return m_pInnerAccessible->GetAccessibleRelationSet();
         // TODO: if this relation set would contain relations to siblings, we would normally need
         // to wrap them, too...
 }

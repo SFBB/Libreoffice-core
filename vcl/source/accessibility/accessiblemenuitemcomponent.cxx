@@ -23,7 +23,7 @@
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/accessiblecontexthelper.hxx>
 #include <comphelper/accessibletexthelper.hxx>
 #if defined(_WIN32)
@@ -293,19 +293,18 @@ sal_Int64 OAccessibleMenuItemComponent::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > OAccessibleMenuItemComponent::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible>
+OAccessibleMenuItemComponent::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
     if ( i < 0 || i >= getAccessibleChildCount() )
         throw IndexOutOfBoundsException();
 
-    return Reference< XAccessible >();
+    return {};
 }
 
-
-Reference< XAccessible > OAccessibleMenuItemComponent::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> OAccessibleMenuItemComponent::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -347,15 +346,6 @@ OUString OAccessibleMenuItemComponent::getAccessibleName(  )
 
     return m_sAccessibleName;
 }
-
-
-Reference< XAccessibleRelationSet > OAccessibleMenuItemComponent::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 
 Locale OAccessibleMenuItemComponent::getLocale(  )
 {

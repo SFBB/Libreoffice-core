@@ -79,13 +79,13 @@ sal_Int64 SAL_CALL AccessibleSlideSorterObject::getAccessibleChildCount()
     return 0;
 }
 
-Reference<XAccessible> SAL_CALL AccessibleSlideSorterObject::getAccessibleChild (sal_Int64 )
+rtl::Reference<comphelper::OAccessible> AccessibleSlideSorterObject::GetAccessibleChild(sal_Int64)
 {
     ensureAlive();
     throw lang::IndexOutOfBoundsException();
 }
 
-Reference<XAccessible> SAL_CALL AccessibleSlideSorterObject::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleSlideSorterObject::GetAccessibleParent()
 {
     ensureAlive();
     return mxParent;
@@ -133,13 +133,6 @@ OUString SAL_CALL AccessibleSlideSorterObject::getAccessibleName()
         return pPage->GetName();
     else
         return OUString();
-}
-
-Reference<XAccessibleRelationSet> SAL_CALL
-    AccessibleSlideSorterObject::getAccessibleRelationSet()
-{
-    ensureAlive();
-    return Reference<XAccessibleRelationSet>();
 }
 
 sal_Int64 SAL_CALL

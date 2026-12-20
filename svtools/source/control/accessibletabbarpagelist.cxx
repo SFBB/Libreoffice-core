@@ -25,9 +25,9 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <cppuhelper/supportsservice.hxx>
 #include <o3tl/safeint.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
@@ -334,8 +334,7 @@ sal_Int64 AccessibleTabBarPageList::getAccessibleChildCount()
     return m_aAccessibleChildren.size();
 }
 
-
-Reference< XAccessible > AccessibleTabBarPageList::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBarPageList::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -364,8 +363,7 @@ rtl::Reference< AccessibleTabBarPage > AccessibleTabBarPageList::getAccessibleCh
     return xChild;
 }
 
-
-Reference< XAccessible > AccessibleTabBarPageList::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBarPageList::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -400,15 +398,6 @@ OUString AccessibleTabBarPageList::getAccessibleName(  )
 {
     return OUString();
 }
-
-
-Reference< XAccessibleRelationSet > AccessibleTabBarPageList::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 
 sal_Int64 AccessibleTabBarPageList::getAccessibleStateSet(  )
 {

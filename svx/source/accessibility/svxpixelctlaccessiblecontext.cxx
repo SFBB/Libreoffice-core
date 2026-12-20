@@ -54,7 +54,7 @@ sal_Int64 SvxPixelCtlAccessible::getAccessibleChildCount(  )
 {
     return SvxPixelCtl::GetSquares();
 }
-uno::Reference< XAccessible > SvxPixelCtlAccessible::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> SvxPixelCtlAccessible::GetAccessibleChild(sal_Int64 i)
 {
     ::osl::MutexGuard   aGuard( m_aMutex );
     if ( i < 0 || i >= getAccessibleChildCount())
@@ -65,12 +65,12 @@ uno::Reference< XAccessible > SvxPixelCtlAccessible::getAccessibleChild( sal_Int
     return xChild;
 }
 
-uno::Reference< XAccessible > SvxPixelCtlAccessible::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> SvxPixelCtlAccessible::GetAccessibleParent()
 {
     ::osl::MutexGuard   aGuard( m_aMutex );
     if (mpPixelCtl)
         return mpPixelCtl->getAccessibleParent();
-    return uno::Reference<css::accessibility::XAccessible>();
+    return {};
 }
 
 sal_Int16 SvxPixelCtlAccessible::getAccessibleRole(  )
@@ -91,11 +91,11 @@ OUString SvxPixelCtlAccessible::getAccessibleName(  )
     return mpPixelCtl ? mpPixelCtl->GetAccessibleName() : u""_ustr;
 }
 
-Reference< XAccessibleRelationSet > SAL_CALL SvxPixelCtlAccessible::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> SvxPixelCtlAccessible::GetAccessibleRelationSet()
 {
     if (mpPixelCtl)
         return mpPixelCtl->get_accessible_relation_set();
-    return uno::Reference<css::accessibility::XAccessibleRelationSet>();
+    return {};
 }
 
 sal_Int64 SvxPixelCtlAccessible::getAccessibleStateSet(  )
@@ -337,12 +337,12 @@ sal_Int64 SAL_CALL SvxPixelCtlAccessibleChild::getAccessibleChildCount()
     return 0;
 }
 
-uno::Reference< XAccessible > SAL_CALL SvxPixelCtlAccessibleChild::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> SvxPixelCtlAccessibleChild::GetAccessibleChild(sal_Int64)
 {
     throw lang::IndexOutOfBoundsException();
 }
 
-uno::Reference< XAccessible > SAL_CALL SvxPixelCtlAccessibleChild::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> SvxPixelCtlAccessibleChild::GetAccessibleParent()
 {
     return mxParent;
 }
@@ -363,14 +363,6 @@ OUString SAL_CALL SvxPixelCtlAccessibleChild::getAccessibleName()
 {
     ::osl::MutexGuard   aGuard( m_aMutex );
     return  GetName();
-}
-
-/** Return empty uno::Reference to indicate that the relation set is not
-    supported.
-*/
-uno::Reference<XAccessibleRelationSet> SAL_CALL SvxPixelCtlAccessibleChild::getAccessibleRelationSet()
-{
-    return uno::Reference< XAccessibleRelationSet >();
 }
 
 sal_Int64 SAL_CALL SvxPixelCtlAccessibleChild::getAccessibleStateSet()

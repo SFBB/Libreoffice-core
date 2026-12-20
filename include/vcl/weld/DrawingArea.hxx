@@ -14,11 +14,10 @@
 
 #include <com/sun/star/accessibility/XAccessibleRelationSet.hpp>
 
+class AccessibleRelationSetHelper;
 class InputContext;
 class OutputDevice;
 enum class PointerStyle;
-
-using a11yrelationset = css::uno::Reference<css::accessibility::XAccessibleRelationSet>;
 
 namespace comphelper
 {
@@ -107,7 +106,7 @@ public:
     virtual OutputDevice& get_ref_device() = 0;
 
     virtual rtl::Reference<comphelper::OAccessible> get_accessible_parent() = 0;
-    virtual a11yrelationset get_accessible_relation_set() = 0;
+    virtual rtl::Reference<AccessibleRelationSetHelper> get_accessible_relation_set() = 0;
     virtual AbsoluteScreenPixelPoint get_accessible_location_on_screen() = 0;
 };
 }

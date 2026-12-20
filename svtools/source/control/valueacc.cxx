@@ -25,6 +25,7 @@
 #include <comphelper/diagnose_ex.hxx>
 #include <svtools/valueset.hxx>
 #include "valueimp.hxx"
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/servicehelper.hxx>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
@@ -81,14 +82,12 @@ sal_Int64 SAL_CALL ValueItemAcc::getAccessibleChildCount()
     return 0;
 }
 
-
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueItemAcc::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> ValueItemAcc::GetAccessibleChild(sal_Int64)
 {
     throw lang::IndexOutOfBoundsException();
 }
 
-
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueItemAcc::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ValueItemAcc::GetAccessibleParent()
 {
     const SolarMutexGuard aSolarGuard;
 
@@ -162,13 +161,6 @@ OUString SAL_CALL ValueItemAcc::getAccessibleName()
 
     return OUString();
 }
-
-
-uno::Reference< accessibility::XAccessibleRelationSet > SAL_CALL ValueItemAcc::getAccessibleRelationSet()
-{
-    return uno::Reference< accessibility::XAccessibleRelationSet >();
-}
-
 
 sal_Int64 SAL_CALL ValueItemAcc::getAccessibleStateSet()
 {
@@ -321,8 +313,7 @@ sal_Int64 SAL_CALL ValueSetAcc::getAccessibleChildCount()
     return mpValueSet->ImplGetVisibleItemCount();
 }
 
-
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> ValueSetAcc::GetAccessibleChild(sal_Int64 i)
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -339,7 +330,7 @@ uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessible
     return xRet;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ValueSetAcc::GetAccessibleParent()
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -418,7 +409,7 @@ OUString SAL_CALL ValueSetAcc::getAccessibleName()
     return aRet;
 }
 
-uno::Reference< accessibility::XAccessibleRelationSet > SAL_CALL ValueSetAcc::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> ValueSetAcc::GetAccessibleRelationSet()
 {
     ThrowIfDisposed();
     SolarMutexGuard g;

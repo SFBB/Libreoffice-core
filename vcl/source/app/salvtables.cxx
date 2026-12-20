@@ -48,7 +48,7 @@
 #include <svtabbx.hxx>
 #include <messagedialog.hxx>
 #include <treeglue.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <unotools/configmgr.hxx>
 #include <unotools/fontdefs.hxx>
 #include <utility>
@@ -5700,30 +5700,24 @@ rtl::Reference<comphelper::OAccessible> SalInstanceDrawingArea::get_accessible_p
     return {};
 }
 
-a11yrelationset SalInstanceDrawingArea::get_accessible_relation_set()
+rtl::Reference<AccessibleRelationSetHelper> SalInstanceDrawingArea::get_accessible_relation_set()
 {
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper
-        = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper
+        = new AccessibleRelationSetHelper;
     vcl::Window* pWindow = m_xDrawingArea.get();
     if (pWindow)
     {
         vcl::Window* pLabeledBy = pWindow->GetAccessibleRelationLabeledBy();
         if (pLabeledBy && pLabeledBy != pWindow)
         {
-            css::uno::Sequence<css::uno::Reference<css::accessibility::XAccessible>> aSequence{
-                pLabeledBy->GetAccessible()
-            };
-            pRelationSetHelper->AddRelation(css::accessibility::AccessibleRelation(
-                css::accessibility::AccessibleRelationType_LABELED_BY, aSequence));
+            pRelationSetHelper->AddRelation(css::accessibility::AccessibleRelationType_LABELED_BY,
+                                            { pLabeledBy->GetAccessible() });
         }
         vcl::Window* pMemberOf = pWindow->GetAccessibleRelationMemberOf();
         if (pMemberOf && pMemberOf != pWindow)
         {
-            css::uno::Sequence<css::uno::Reference<css::accessibility::XAccessible>> aSequence{
-                pMemberOf->GetAccessible()
-            };
-            pRelationSetHelper->AddRelation(css::accessibility::AccessibleRelation(
-                css::accessibility::AccessibleRelationType_MEMBER_OF, aSequence));
+            pRelationSetHelper->AddRelation(css::accessibility::AccessibleRelationType_MEMBER_OF,
+                                            { pMemberOf->GetAccessible() });
         }
     }
     return pRelationSetHelper;

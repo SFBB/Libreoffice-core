@@ -25,7 +25,7 @@
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
 
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
@@ -88,19 +88,17 @@ sal_Int64 VCLXAccessibleHeaderBarItem::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > VCLXAccessibleHeaderBarItem::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleHeaderBarItem::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
     if ( i < 0 || i >= getAccessibleChildCount() )
         throw IndexOutOfBoundsException();
 
-    return Reference< XAccessible >();
+    return {};
 }
 
-
-Reference< XAccessible > VCLXAccessibleHeaderBarItem::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleHeaderBarItem::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -139,15 +137,6 @@ OUString VCLXAccessibleHeaderBarItem::getAccessibleName()
         sName = m_pHeadBar->GetItemText( sal_uInt16( m_nIndexInParent ) );
     return sName;
 }
-
-
-Reference< XAccessibleRelationSet > VCLXAccessibleHeaderBarItem::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 
 sal_Int64 VCLXAccessibleHeaderBarItem::getAccessibleStateSet(  )
 {

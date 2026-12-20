@@ -133,8 +133,7 @@ public:
     /** This implementation either returns the active accessible OLE object
         if it exists and the given index is 0 or throws an exception.
     */
-    virtual css::uno::Reference<css::accessibility::XAccessible> SAL_CALL
-        getAccessibleChild (sal_Int64 nIndex) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
     // OAccessible
     virtual css::awt::Rectangle implGetBounds() override;
@@ -226,8 +225,7 @@ protected:
     /** Accessible OLE object.  Set or removed by the
         <member>SetAccessibleOLEObject</member> method.
     */
-    css::uno::Reference< css::accessibility::XAccessible>
-        mxAccessibleOLEObject;
+    rtl::Reference<comphelper::OAccessible> mpAccessibleOLEObject;
 
     Link<VclWindowEvent&,void> maWindowLink;
 
@@ -263,7 +261,7 @@ protected:
     virtual void Deactivated();
 
     /** Set or remove the currently active accessible OLE object.
-        @param xOLEObject
+        @param rpOLEObject
             If this is a valid reference then a child event is send that
             informs the listeners of a new child.  If there has already been
             an active accessible OLE object then this is removed first and
@@ -272,8 +270,7 @@ protected:
             If this is an empty reference then the currently active
             accessible OLE object (if there is one) is removed.
     */
-    void SetAccessibleOLEObject (
-        const css::uno::Reference<css::accessibility::XAccessible>& xOLEObject);
+    void SetAccessibleOLEObject(const rtl::Reference<comphelper::OAccessible>& rpOLEObject);
 
 public:
     void SwitchViewActivated() { Activated(); }

@@ -26,9 +26,9 @@
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <toolkit/helper/vclunohelper.hxx>
 #include <comphelper/accessiblecontexthelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/diagnose_ex.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
@@ -279,19 +279,18 @@ sal_Int64 AccessibleDialogControlShape::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > AccessibleDialogControlShape::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible>
+AccessibleDialogControlShape::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
     if ( i < 0 || i >= getAccessibleChildCount() )
         throw IndexOutOfBoundsException();
 
-    return Reference< XAccessible >();
+    return {};
 }
 
-
-Reference< XAccessible > AccessibleDialogControlShape::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleDialogControlShape::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -323,15 +322,6 @@ OUString AccessibleDialogControlShape::getAccessibleName(  )
 
     return GetModelStringProperty( u"Name"_ustr );
 }
-
-
-Reference< XAccessibleRelationSet > AccessibleDialogControlShape::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 
 sal_Int64 AccessibleDialogControlShape::getAccessibleStateSet(  )
 {

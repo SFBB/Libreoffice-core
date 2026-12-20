@@ -150,11 +150,9 @@ private:
 
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
 
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleChild(sal_Int64 i) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
 
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleParent() override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
 
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
 
@@ -164,9 +162,7 @@ private:
 
     virtual OUString SAL_CALL getAccessibleName() override;
 
-    virtual
-    css::uno::Reference< css::accessibility::XAccessibleRelationSet >
-    SAL_CALL getAccessibleRelationSet() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;
 
@@ -405,14 +401,13 @@ public:
 
     sal_Int32 retrieveParagraphLineWithCursor( Paragraph const * pParagraph );
 
-    css::uno::Reference< css::accessibility::XAccessibleRelationSet >
-    retrieveParagraphRelationSet( Paragraph const * pParagraph );
+    rtl::Reference<AccessibleRelationSetHelper>
+    retrieveParagraphRelationSet(Paragraph const* pParagraph);
 
 private:
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
 
-    virtual css::uno::Reference< css::accessibility::XAccessible >
-    SAL_CALL getAccessibleChild(sal_Int64 i) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
 
     virtual ::sal_Int16 SAL_CALL getAccessibleRole() override;
 
@@ -420,7 +415,7 @@ private:
     SAL_CALL getAccessibleAtPoint(css::awt::Point const & rPoint) override;
 
     virtual void FillAccessibleStateSet( sal_Int64& rStateSet ) override;
-    virtual void FillAccessibleRelationSet( utl::AccessibleRelationSetHelper& rRelationSet ) override;
+    virtual void FillAccessibleRelationSet( AccessibleRelationSetHelper& rRelationSet ) override;
 
     // ??? Will be called with both the external (Solar) and internal mutex
     // locked:
@@ -441,8 +436,7 @@ private:
     // Must be called with both the external (Solar) and internal mutex
     // locked:
     // Throws css::uno::RuntimeException.
-    css::uno::Reference< css::accessibility::XAccessible >
-    getAccessibleChild(Paragraphs::iterator const & rIt);
+    rtl::Reference<Paragraph> GetAccessibleChild(Paragraphs::iterator const& rIt);
 
     // Must be called with both the external (Solar) and internal mutex
     // locked:

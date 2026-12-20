@@ -36,7 +36,7 @@
 #include <vcl/unohelp2.hxx>
 #include <vcl/help.hxx>
 #include <vcl/settings.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <sal/log.hxx>
 #include <i18nlangtag/languagetag.hxx>
 
@@ -262,7 +262,7 @@ sal_Int64 SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleChildCount(  )
     return m_pChild.is() ? 1 : 0;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleToolBoxItem::GetAccessibleChild(sal_Int64 i)
 {
     OContextEntryGuard aGuard( this );
 
@@ -273,7 +273,7 @@ Reference< XAccessible > SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleChild(
     return m_pChild;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleToolBoxItem::GetAccessibleParent()
 {
     OContextEntryGuard aGuard( this );
 
@@ -336,13 +336,6 @@ OUString SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleName(  )
 {
     OExternalLockGuard aGuard( this );
     return implGetAccessibleName();
-}
-
-Reference< XAccessibleRelationSet > SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleRelationSet(  )
-{
-    OContextEntryGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
 }
 
 sal_Int64 SAL_CALL VCLXAccessibleToolBoxItem::getAccessibleStateSet(  )
