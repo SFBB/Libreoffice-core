@@ -169,15 +169,10 @@ rtl::Reference<comphelper::OAccessible> AccessibleContextBase::GetAccessibleChil
         nullptr);
 }
 
-rtl::Reference<comphelper::OAccessible> AccessibleContextBase::implGetAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleContextBase::GetAccessibleParent()
 {
     ensureAlive();
     return mpParent;
-}
-
-rtl::Reference<comphelper::OAccessible> AccessibleContextBase::GetAccessibleParent()
-{
-    return implGetAccessibleParent();
 }
 
 sal_Int16 SAL_CALL
@@ -265,11 +260,10 @@ lang::Locale SAL_CALL AccessibleContextBase::getLocale()
 
 // XAccessibleComponent
 
-uno::Reference<XAccessible > SAL_CALL
-AccessibleContextBase::getAccessibleAtPoint (
-    const awt::Point& /*aPoint*/)
+rtl::Reference<comphelper::OAccessible>
+AccessibleContextBase::GetAccessibleAtPoint(const awt::Point&)
 {
-    return uno::Reference<XAccessible>();
+    return {};
 }
 
 void SAL_CALL AccessibleContextBase::grabFocus()

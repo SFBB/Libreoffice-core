@@ -489,6 +489,9 @@ private:
     // that do not depend on the formula cell's matrix size, for which only
     // bMatrixFormula can be used.
     inline bool IsInArrayContext() const;
+    // The size of the range that the formula fills as an array formula. It is 0 by 0 without a
+    // formula cell, or before the cell has an array result.
+    void GetMatrixFormulaSize(SCCOL& rColumns, SCROW& rRows) const;
     ScMatrixRef PopMatrix();
     sc::RangeMatrix PopRangeMatrix();
     void QueryMatrixType(const ScMatrixRef& xMat, SvNumFormatType& rRetTypeExpr, sal_uInt32& rRetIndexExpr);
@@ -789,6 +792,7 @@ private:
     void ScTextBefore();
     void ScTextSplit();
     void ScArrayToText();
+    void ScValueToText();
     void ScToCol();
     void ScToRow();
     void ScUnique();
@@ -804,6 +808,18 @@ private:
     void ScTextBeforeOrAfter(bool bBefore);
     void ScChooseColsOrRows(bool bCols);
     void ScToColOrRow(bool bCol);
+    // Pops the optional format argument of a value to text conversion when there are
+    // nParameterCount parameters. Format 0 or a missing argument is the concise format, 1 is the
+    // strict format. Pushes the error and returns false for an error or any other format.
+    bool PopTextConversionFormat(sal_uInt8 nParameterCount, bool& rStrict);
+    // Appends a text value, in the strict format quoted with each inner double quote doubled.
+    static void AppendTextOfString(OUStringBuffer& rResult, const OUString& rString, bool bStrict);
+    // Appends a number as TRUE or FALSE in the current locale when bLogical is set, and as its
+    // standard number text otherwise.
+    void AppendTextOfNumber(OUStringBuffer& rResult, double fValue, bool bLogical);
+    // Appends the text of the cell at rAddress. An empty cell appends nothing. A cell that holds
+    // an error appends nothing and returns that error.
+    FormulaError AppendTextOfCell(OUStringBuffer& rResult, const ScAddress& rAddress, bool bStrict);
     void ScWrapColsOrRows(bool bCols);
     void ScTakeOrDrop(bool bTake);
     void ScHorizontalOrVerticalStack(bool bHorizontal);

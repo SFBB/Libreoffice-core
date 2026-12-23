@@ -2985,9 +2985,13 @@ Label_MaskStateMachine:
                 cGroupSep != cArrayColSep && cGroupSep != cArrayRowSep &&
                 cGroupSep != cDecSep && cGroupSep != cDecSepAlt &&
                 cGroupSep != cSheetPrefix && cGroupSep != cSheetSep);
-        // If a numeric context triggered bi18n then use the default locale's
-        // CharClass, this may accept group separator as well.
-        const CharClass* pMyCharClass = (ScGlobal::getCharClass().isDigit( OUString(pStart[nSrcPos]), 0) ?
+        // A numeric context may need the default locale's group separator.
+        // English grammar with repeated decimal separators keeps the formula
+        // CharClass. It reads 1.2e-3 as one number, where a comma-decimal
+        // locale splits it at the minus sign.
+        const bool bUseLocalNumericClass = !mxSymbols->isEnglishLocale() || nDecSeps < 2;
+        const CharClass* pMyCharClass = (bUseLocalNumericClass
+                && ScGlobal::getCharClass().isDigit( OUString(pStart[nSrcPos]), 0) ?
                 &ScGlobal::getCharClass() : pCharClass);
         OUStringBuffer aSymbol;
         mnRangeOpPosInSymbol = -1;
@@ -5294,11 +5298,48 @@ std::unique_ptr<ScTokenArray> ScCompiler::CompileString( const OUString& rFormul
     short nBrackets = 0;
     bool bInArray = false;
     meLastOp = ocOpen;
+    std::u16string_view aPreviousNumber;
+    sal_uInt16 nPreviousNumber = 0;
     while( NextNewToken( bInArray ) )
     {
-        const OpCode eOp = maRawToken.GetOpCode();
-        if (eOp == ocSkip)
+        if (maRawToken.GetOpCode() == ocSkip)
             continue;
+
+        // Numeric tokens normally store just the value. At a missing-operator
+        // boundary, normalization can change the spelling or even make invalid
+        // input valid on reparse (for example 1.2e3. becomes 1200.). Keep the
+        // source spelling of the adjacent numbers through the existing ocBad
+        // tokens.
+        const bool bNumber = maRawToken.GetType() == svDouble;
+        std::u16string_view aNumber;
+        if (bNumber)
+        {
+            const sal_Int32 nLength = rtl_ustr_getLength(cSymbol);
+            aNumber = aFormula.subView(nSrcPos - nLength, nLength);
+        }
+        const bool bExpectsOperand = meLastOp == ocOpen || meLastOp == ocSep
+            || meLastOp == ocArrayOpen || meLastOp == ocArrayColSep
+            || meLastOp == ocArrayRowSep || isOperatorExpectingOperand(meLastOp);
+        if (!bExpectsOperand && (bNumber || maRawToken.GetOpCode() == ocBad))
+        {
+            if (!aPreviousNumber.empty())
+            {
+                auto aSS = rDoc.GetSharedStringPool().intern(OUString(aPreviousNumber));
+                mpArr->ReplaceToken(nPreviousNumber, new FormulaStringOpToken(ocBad, aSS),
+                                    FormulaTokenArray::ReplaceMode::CODE_ONLY);
+            }
+            if (bNumber)
+            {
+                auto aSS = rDoc.GetSharedStringPool().intern(OUString(aNumber));
+                maRawToken.SetString(aSS.getData(), aSS.getDataIgnoreCase());
+                maRawToken.NewOpCode(ocBad);
+                // A number right after an operand is a missing operator. Inside an
+                // array the failed merge reports the bad content instead.
+                if (!bInArray)
+                    SetError(FormulaError::OperatorExpected);
+            }
+        }
+        const OpCode eOp = maRawToken.GetOpCode();
 
         switch (eOp)
         {
@@ -5581,6 +5622,11 @@ std::unique_ptr<ScTokenArray> ScCompiler::CompileString( const OUString& rFormul
             }
         }
         meLastOp = maRawToken.GetOpCode();
+        // The number is the last token added. Whitespace comes after it, so the saved
+        // index stays valid until the next significant token clears it. An array close
+        // clears it too, because its merge replaces the array tokens.
+        aPreviousNumber = maRawToken.GetType() == svDouble ? aNumber : std::u16string_view();
+        nPreviousNumber = mpArr->GetLen() - 1;
         if ( mbAutoCorrect )
             maCorrectedFormula += maCorrectedSymbol;
         mIsInBinding = (!maBindings.empty() && maBindings.front().nBracketPos + 1 == nBrackets);

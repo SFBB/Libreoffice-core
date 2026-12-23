@@ -280,21 +280,20 @@ rtl::Reference<comphelper::OAccessible> VCLXAccessibleStatusBar::GetAccessibleCh
 
 // XAccessibleComponent
 
-
-Reference< XAccessible > VCLXAccessibleStatusBar::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleStatusBar::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 
-    Reference< XAccessible > xChild;
     if ( m_pStatusBar )
     {
         sal_uInt16 nItemId = m_pStatusBar->GetItemId(vcl::unohelper::ConvertToVCLPoint(rPoint));
         sal_Int32 nItemPos = m_pStatusBar->GetItemPos( nItemId );
         if ( nItemPos >= 0 && o3tl::make_unsigned(nItemPos) < m_aAccessibleChildren.size() )
-            xChild = getAccessibleChild( nItemPos );
+            return GetAccessibleChild(nItemPos);
     }
 
-    return xChild;
+    return {};
 }
 
 

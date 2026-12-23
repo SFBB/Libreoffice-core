@@ -60,15 +60,6 @@ class FormulaCompilerRecursionGuard
         ~FormulaCompilerRecursionGuard() { --rRecursion; }
 };
 
-// True when the opcode needs an operand after it: the prefix unary
-// and binary operators. The postfix # is excluded, as its operand
-// comes before it, so a binary operator may follow it.
-bool isOperatorExpectingOperand(OpCode eOp)
-{
-    return (isBinaryOperatorOpCode(eOp) || isUnaryOperatorOpCode(eOp))
-           && eOp != ocSpill;
-}
-
 // True when the built-in function can be passed as a value, written as its
 // name without parentheses. TRUE and FALSE without parentheses are the
 // logical constants.
@@ -1529,6 +1520,9 @@ FormulaError FormulaCompiler::GetErrorConstant( const OUString& rName ) const
             case ocErrSpill:
                 nError = FormulaError::Spill;
                 break;
+            case ocErrCalculation:
+                nError = FormulaError::Calculation;
+                break;
             default:
                 ;   // nothing
         }
@@ -1586,6 +1580,9 @@ void FormulaCompiler::AppendErrorConstant( OUStringBuffer& rBuffer, FormulaError
             break;
         case FormulaError::Spill:
             eOp = ocErrSpill;
+            break;
+        case FormulaError::Calculation:
+            eOp = ocErrCalculation;
             break;
         default:
             {

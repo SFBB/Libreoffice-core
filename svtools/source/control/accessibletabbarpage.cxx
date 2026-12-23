@@ -273,13 +273,10 @@ Locale AccessibleTabBarPage::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-
-// XAccessibleComponent
-
-
-Reference< XAccessible > AccessibleTabBarPage::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+AccessibleTabBarPage::GetAccessibleAtPoint(const awt::Point&)
 {
-    return Reference< XAccessible >();
+    return {};
 }
 
 
@@ -294,13 +291,9 @@ sal_Int32 AccessibleTabBarPage::getForeground(  )
     OExternalLockGuard aGuard( this );
 
     sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+    if (pParent.is())
+        nColor = pParent->getForeground();
 
     return nColor;
 }
@@ -311,13 +304,9 @@ sal_Int32 AccessibleTabBarPage::getBackground(  )
     OExternalLockGuard aGuard( this );
 
     sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+    if (pParent.is())
+        nColor = pParent->getBackground();
 
     return nColor;
 }

@@ -215,7 +215,8 @@ sal_Int64 SAL_CALL AccessibleCell::getAccessibleStateSet()
     the already instantiated children and only if no match is found
     instantiate the remaining ones.
 */
-Reference<XAccessible > SAL_CALL  AccessibleCell::getAccessibleAtPoint ( const css::awt::Point& aPoint)
+rtl::Reference<comphelper::OAccessible>
+AccessibleCell::GetAccessibleAtPoint(const css::awt::Point& aPoint)
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard (m_aMutex);
@@ -223,25 +224,19 @@ Reference<XAccessible > SAL_CALL  AccessibleCell::getAccessibleAtPoint ( const c
     sal_Int64 nChildCount = getAccessibleChildCount ();
     for (sal_Int64 i = 0; i < nChildCount; ++i)
     {
-        Reference<XAccessible> xChild (getAccessibleChild (i));
-        if (xChild.is())
+        rtl::Reference<comphelper::OAccessible> pChild = GetAccessibleChild(i);
+        if (pChild.is())
         {
-            Reference<XAccessibleComponent> xChildComponent (xChild->getAccessibleContext(), uno::UNO_QUERY);
-            if (xChildComponent.is())
-            {
-                awt::Rectangle aBBox (xChildComponent->getBounds());
-                if ( (aPoint.X >= aBBox.X)
-                    && (aPoint.Y >= aBBox.Y)
-                    && (aPoint.X < aBBox.X+aBBox.Width)
-                    && (aPoint.Y < aBBox.Y+aBBox.Height) )
-                    return xChild;
-            }
+            awt::Rectangle aBBox(pChild->getBounds());
+            if ((aPoint.X >= aBBox.X) && (aPoint.Y >= aBBox.Y) && (aPoint.X < aBBox.X + aBBox.Width)
+                && (aPoint.Y < aBBox.Y + aBBox.Height))
+                return pChild;
         }
     }
 
     // Have not found a child under the given point.  Returning empty
     // reference to indicate this.
-    return uno::Reference<XAccessible>();
+    return {};
 }
 
 

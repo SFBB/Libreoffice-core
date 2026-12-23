@@ -309,6 +309,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_ODFF[] =
     { "COM.MICROSOFT.SCAN" , ocScan },
     { "COM.MICROSOFT.ARRAYTOTEXT" , ocArrayToText },
     { "COM.MICROSOFT.PERCENTOF" , ocPercentOf },
+    { "COM.MICROSOFT.VALUETOTEXT" , ocValueToText },
     { "_xlpm." , ocStringName },
     { "_xlop." , ocStringName },
     { "ORG.OPENOFFICE.MULTIRANGE" , ocMultiArea }, // legacy for range list (union)
@@ -493,6 +494,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_ODFF[] =
     { "#NUM!" , ocErrNum },
     { "#N/A" , ocErrNA },
     { "#SPILL!" , ocErrSpill },
+    { "#CALC!" , ocErrCalculation },
     /* END defined ERROR.TYPE() values. */
     { "COM.MICROSOFT.FILTERXML" , ocFilterXML },
     { "COM.MICROSOFT.WEBSERVICE" , ocWebservice },
@@ -794,6 +796,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_OOXML[] =
     { "_xlfn.SCAN" , ocScan },
     { "_xlfn.ARRAYTOTEXT" , ocArrayToText },
     { "_xlfn.PERCENTOF" , ocPercentOf },
+    { "_xlfn.VALUETOTEXT" , ocValueToText },
     { "_xlpm." , ocStringName },
     { "_xlop." , ocStringName },
     { "_xlfn.ORG.OPENOFFICE.MULTIRANGE" , ocMultiArea }, // legacy for range list (union)
@@ -977,6 +980,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_OOXML[] =
     { "#NUM!" , ocErrNum },
     { "#N/A" , ocErrNA },
     { "#SPILL!" , ocErrSpill },
+    { "#CALC!" , ocErrCalculation },
     /* END defined ERROR.TYPE() values. */
     { "_xlfn.FILTERXML" , ocFilterXML },
     { "_xlfn.WEBSERVICE" , ocWebservice },
@@ -1283,6 +1287,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_PODF[] =
     { "SCAN" , ocScan },
     { "ARRAYTOTEXT" , ocArrayToText },
     { "PERCENTOF" , ocPercentOf },
+    { "VALUETOTEXT" , ocValueToText },
     { "MULTIRANGE" , ocMultiArea },    // legacy for range list (union)
     { "OFFSET" , ocOffset },
     { "INDEX" , ocIndex },
@@ -1465,6 +1470,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_PODF[] =
     { "#NUM!" , ocErrNum },
     { "#N/A" , ocErrNA },
     { "#SPILL!" , ocErrSpill },
+    { "#CALC!" , ocErrCalculation },
     /* END defined ERROR.TYPE() values. */
     { "FILTERXML" , ocFilterXML },
     { "WEBSERVICE" , ocWebservice },
@@ -1770,6 +1776,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_API[] =
     { "SCAN" , ocScan },
     { "ARRAYTOTEXT" , ocArrayToText },
     { "PERCENTOF" , ocPercentOf },
+    { "VALUETOTEXT" , ocValueToText },
     { "MULTIRANGE" , ocMultiArea },    // legacy for range list (union)
     { "OFFSET" , ocOffset },
     { "INDEX" , ocIndex },  // ?? first character = I ??
@@ -1951,6 +1958,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH_API[] =
     { "#NUM!" , ocErrNum },
     { "#N/A" , ocErrNA },
     { "#SPILL!" , ocErrSpill },
+    { "#CALC!" , ocErrCalculation },
     /* END defined ERROR.TYPE() values. */
     { "FILTERXML" , ocFilterXML },
     { "WEBSERVICE" , ocWebservice },
@@ -2255,6 +2263,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH[] =
     { "SCAN" , ocScan },
     { "ARRAYTOTEXT" , ocArrayToText },
     { "PERCENTOF" , ocPercentOf },
+    { "VALUETOTEXT" , ocValueToText },
     { "MULTIRANGE" , ocMultiArea },
     { "OFFSET" , ocOffset },
     { "INDEX" , ocIndex },
@@ -2436,6 +2445,7 @@ const std::pair<const char *, int> RID_STRLIST_FUNCTION_NAMES_ENGLISH[] =
     { "#NUM!" , ocErrNum },
     { "#N/A" , ocErrNA },
     { "#SPILL!" , ocErrSpill },
+    { "#CALC!" , ocErrCalculation },
     /* END defined ERROR.TYPE() values. */
     { "FILTERXML" , ocFilterXML },
     { "WEBSERVICE" , ocWebservice },
@@ -2719,6 +2729,7 @@ const std::pair<TranslateId, int> RID_STRLIST_FUNCTION_NAMES[] =
     { NC_("RID_STRLIST_FUNCTION_NAMES", "SCAN") , ocScan },
     { NC_("RID_STRLIST_FUNCTION_NAMES", "ARRAYTOTEXT") , ocArrayToText },
     { NC_("RID_STRLIST_FUNCTION_NAMES", "PERCENTOF") , ocPercentOf },
+    { NC_("RID_STRLIST_FUNCTION_NAMES", "VALUETOTEXT") , ocValueToText },
     { NC_("RID_STRLIST_FUNCTION_NAMES", "MULTIRANGE") , ocMultiArea }, // legacy for range list (union)
     { NC_("RID_STRLIST_FUNCTION_NAMES", "OFFSET") , ocOffset },
     { NC_("RID_STRLIST_FUNCTION_NAMES", "INDEX") , ocIndex }, // ?? first character = I ??
@@ -2914,6 +2925,7 @@ const std::pair<TranslateId, int> RID_STRLIST_FUNCTION_NAMES[] =
     { NC_("RID_STRLIST_FUNCTION_NAMES", "#N/A") , ocErrNA },
     /* L10n: preserve the leading '#' hash character and trailing '!' in translations. */
     { NC_("RID_STRLIST_FUNCTION_NAMES", "#SPILL!") , ocErrSpill },
+    { NC_("RID_STRLIST_FUNCTION_NAMES", "#CALC!") , ocErrCalculation },
     /* END defined ERROR.TYPE() values. */
 
     { NC_("RID_STRLIST_FUNCTION_NAMES", "FILTERXML") , ocFilterXML },

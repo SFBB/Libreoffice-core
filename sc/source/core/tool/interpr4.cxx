@@ -48,6 +48,7 @@
 #include <scitems.hxx>
 #include <global.hxx>
 #include <dbdata.hxx>
+#include <brdcst.hxx>
 #include <formulacell.hxx>
 #include <callform.hxx>
 #include <addincol.hxx>
@@ -3564,6 +3565,9 @@ void ScInterpreter::ScTableOp()
         mrDoc.SetTableOpDirty( ScRange(aTableOp.aOld1) );
         if ( nParamCount == 5 )
             mrDoc.SetTableOpDirty( ScRange(aTableOp.aOld2) );
+        // Each row of the table is a new calculation of the model, so volatile cells and the
+        // cells that depend on them are calculated again even if they don't read an input cell.
+        mrDoc.AreaBroadcast(ScHint(SfxHintId::ScTableOpDirty, BCA_BRDCST_ALWAYS));
     }
     aTableOp.bCollectNotifications = false;
 
@@ -3946,6 +3950,7 @@ void ScInterpreter::DispatchOpCode( OpCode eOp )
         case ocTextBefore       : ScTextBefore();               break;
         case ocTextSplit        : ScTextSplit();                break;
         case ocArrayToText      : ScArrayToText();              break;
+        case ocValueToText      : ScValueToText();              break;
         case ocToCol            : ScToCol();                    break;
         case ocToRow            : ScToRow();                    break;
         case ocUnique           : ScUnique();                   break;

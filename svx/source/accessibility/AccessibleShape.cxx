@@ -391,7 +391,7 @@ sal_Int64 SAL_CALL
             mnStateSet &= ~AccessibleStateType::FOCUSED;
     }
     //Just when the document is not read-only,set states EDITABLE,RESIZABLE,MOVEABLE
-    rtl::Reference<comphelper::OAccessible> pParent = implGetAccessibleParent();
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
     if (pParent.is())
     {
         sal_Int64 nState = pParent->getAccessibleStateSet();
@@ -422,35 +422,27 @@ sal_Int64 SAL_CALL
     the already instantiated children and only if no match is found
     instantiate the remaining ones.
 */
-uno::Reference<XAccessible > SAL_CALL
-    AccessibleShape::getAccessibleAtPoint (
-        const awt::Point& aPoint)
+rtl::Reference<comphelper::OAccessible>
+AccessibleShape::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     ::osl::MutexGuard aGuard (m_aMutex);
 
     sal_Int64 nChildCount = getAccessibleChildCount ();
     for (sal_Int64 i = 0; i < nChildCount; ++i)
     {
-        Reference<XAccessible> xChild (getAccessibleChild (i));
-        if (xChild.is())
+        rtl::Reference<comphelper::OAccessible> pChild = GetAccessibleChild(i);
+        if (pChild.is())
         {
-            Reference<XAccessibleComponent> xChildComponent (
-                xChild->getAccessibleContext(), uno::UNO_QUERY);
-            if (xChildComponent.is())
-            {
-                awt::Rectangle aBBox (xChildComponent->getBounds());
-                if ( (aPoint.X >= aBBox.X)
-                    && (aPoint.Y >= aBBox.Y)
-                    && (aPoint.X < aBBox.X+aBBox.Width)
-                    && (aPoint.Y < aBBox.Y+aBBox.Height) )
-                    return xChild;
-            }
+            awt::Rectangle aBBox(pChild->getBounds());
+            if ((aPoint.X >= aBBox.X) && (aPoint.Y >= aBBox.Y) && (aPoint.X < aBBox.X + aBBox.Width)
+                && (aPoint.Y < aBBox.Y + aBBox.Height))
+                return pChild;
         }
     }
 
     // Have not found a child under the given point.  Returning empty
     // reference to indicate this.
-    return uno::Reference<XAccessible>();
+    return {};
 }
 
 
@@ -651,27 +643,22 @@ void SAL_CALL AccessibleShape::selectAccessibleChild( sal_Int64 )
 
 sal_Bool SAL_CALL AccessibleShape::isAccessibleChildSelected( sal_Int64 nChildIndex )
 {
-    uno::Reference<XAccessible> xAcc = getAccessibleChild( nChildIndex );
-    uno::Reference<XAccessibleContext> xContext;
-    if( xAcc.is() )
-    {
-        xContext = xAcc->getAccessibleContext();
-    }
+    rtl::Reference<comphelper::OAccessible> pAcc = GetAccessibleChild(nChildIndex);
 
-    if( xContext.is() )
+    if (pAcc.is())
     {
-        if( xContext->getAccessibleRole() == AccessibleRole::PARAGRAPH )
+        if (pAcc->getAccessibleRole() == AccessibleRole::PARAGRAPH)
         {
-            uno::Reference< css::accessibility::XAccessibleText >
-                xText(xAcc, uno::UNO_QUERY);
+            uno::Reference<css::accessibility::XAccessibleText> xText(pAcc->getXWeak(),
+                                                                      uno::UNO_QUERY);
             if( xText.is() )
             {
                 if( xText->getSelectionStart() >= 0 ) return true;
             }
         }
-        else if( xContext->getAccessibleRole() == AccessibleRole::SHAPE )
+        else if (pAcc->getAccessibleRole() == AccessibleRole::SHAPE)
         {
-            sal_Int64 pRState = xContext->getAccessibleStateSet();
+            sal_Int64 pRState = pAcc->getAccessibleStateSet();
 
             return bool(pRState & AccessibleStateType::SELECTED);
         }
@@ -1092,7 +1079,8 @@ OUString AccessibleShape::getObjectLink(const css::uno::Reference<css::accessibi
     }
     if (maShapeTreeInfo.GetDocumentWindow().is())
     {
-        Reference< XAccessibleGroupPosition > xGroupPosition( maShapeTreeInfo.GetDocumentWindow(), uno::UNO_QUERY );
+        Reference<XAccessibleGroupPosition> xGroupPosition(
+            maShapeTreeInfo.GetDocumentWindow()->getXWeak(), uno::UNO_QUERY);
         if (xGroupPosition.is())
         {
             aRet = xGroupPosition->getObjectLink(this);

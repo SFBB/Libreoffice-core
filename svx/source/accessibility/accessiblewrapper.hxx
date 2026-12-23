@@ -110,8 +110,8 @@ public:
     virtual css::lang::Locale SAL_CALL getLocale(  ) override final;
 
     // XAccessibleComponent
-    virtual css::uno::Reference<css::accessibility::XAccessible>
-        SAL_CALL getAccessibleAtPoint(const css::awt::Point& rPoint) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
     virtual css::awt::Point SAL_CALL getLocationOnScreen() override;
     virtual void SAL_CALL grabFocus() override;
     virtual sal_Int32 SAL_CALL getForeground() override;
@@ -178,7 +178,7 @@ public:
 
     /// retrieves a wrapper for the given accessible
     rtl::Reference<OAccessibleWrapper>
-    getAccessibleWrapperFor(const css::uno::Reference<css::accessibility::XAccessible>& _rxKey);
+    getAccessibleWrapperFor(const rtl::Reference<comphelper::OAccessible>& rpKey);
 
     /// erases the given key from the map (if it is present there)
     void    removeFromCache( const css::uno::Reference< css::accessibility::XAccessible >& _rxKey );

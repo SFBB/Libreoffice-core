@@ -238,47 +238,35 @@ AccessibleDocumentViewBase::GetAccessibleChild(sal_Int64 nIndex)
     throw lang::IndexOutOfBoundsException ( "no child with index " + OUString::number(nIndex) );
 }
 
-//=====  XAccessibleComponent  ================================================
-
 /** Iterate over all children and test whether the specified point lies
     within one of their bounding boxes.  Return the first child for which
     this is true.
 */
-uno::Reference<XAccessible > SAL_CALL
-    AccessibleDocumentViewBase::getAccessibleAtPoint (
-        const awt::Point& aPoint)
+rtl::Reference<comphelper::OAccessible>
+AccessibleDocumentViewBase::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     ensureAlive();
 
     ::osl::MutexGuard aGuard (m_aMutex);
-    uno::Reference<XAccessible> xChildAtPosition;
 
     sal_Int64 nChildCount = getAccessibleChildCount ();
     for (sal_Int64 i=nChildCount-1; i>=0; --i)
     {
-        Reference<XAccessible> xChild (getAccessibleChild (i));
-        if (xChild.is())
+        rtl::Reference<comphelper::OAccessible> pChild = GetAccessibleChild(i);
+        if (pChild.is())
         {
-            Reference<XAccessibleComponent> xChildComponent (
-                xChild->getAccessibleContext(), uno::UNO_QUERY);
-            if (xChildComponent.is())
+            awt::Rectangle aBBox(pChild->getBounds());
+            if ((aPoint.X >= aBBox.X) && (aPoint.Y >= aBBox.Y) && (aPoint.X < aBBox.X + aBBox.Width)
+                && (aPoint.Y < aBBox.Y + aBBox.Height))
             {
-                awt::Rectangle aBBox (xChildComponent->getBounds());
-                if ( (aPoint.X >= aBBox.X)
-                    && (aPoint.Y >= aBBox.Y)
-                    && (aPoint.X < aBBox.X+aBBox.Width)
-                    && (aPoint.Y < aBBox.Y+aBBox.Height) )
-                {
-                    xChildAtPosition = std::move(xChild);
-                    break;
-                }
+                return pChild;
             }
         }
     }
 
     // Have not found a child under the given point.  Returning empty
     // reference to indicate this.
-    return xChildAtPosition;
+    return {};
 }
 
 awt::Rectangle AccessibleDocumentViewBase::implGetBounds()

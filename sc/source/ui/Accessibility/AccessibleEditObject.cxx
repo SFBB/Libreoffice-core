@@ -132,23 +132,18 @@ void ScAccessibleEditObject::GotFocus()
         mpTextHelper->SetFocus();
 }
 
-    //=====  XAccessibleComponent  ============================================
-
-uno::Reference< XAccessible > SAL_CALL ScAccessibleEditObject::getAccessibleAtPoint(
-        const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+ScAccessibleEditObject::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
-    uno::Reference<XAccessible> xRet;
-    if (containsPoint(rPoint))
-    {
-        SolarMutexGuard aGuard;
-        ensureAlive();
+    if (!containsPoint(rPoint))
+        return {};
 
-        CreateTextHelper();
+    SolarMutexGuard aGuard;
+    ensureAlive();
 
-        xRet = mpTextHelper->GetAt(rPoint);
-    }
+    CreateTextHelper();
 
-    return xRet;
+    return mpTextHelper->GetAt(rPoint);
 }
 
 AbsoluteScreenPixelRectangle ScAccessibleEditObject::GetBoundingBoxOnScreen()

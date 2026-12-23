@@ -297,26 +297,20 @@ Locale AccessibleTabBar::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-// XAccessibleComponent
-Reference< XAccessible > AccessibleTabBar::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleTabBar::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 
     for( sal_Int64 i = 0; i < getAccessibleChildCount(); ++i )
     {
-        Reference< XAccessible > xAcc = getAccessibleChild( i );
-        if ( xAcc.is() )
+        rtl::Reference<comphelper::OAccessible> pAcc = GetAccessibleChild(i);
+        if (pAcc.is())
         {
-            Reference< XAccessibleComponent > xComp( xAcc->getAccessibleContext(), UNO_QUERY );
-            if ( xComp.is() )
-            {
-                tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(xComp->getBounds());
-                Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
-                if ( aRect.Contains( aPos ) )
-                {
-                    return xAcc;
-                }
-            }
+            tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(pAcc->getBounds());
+            Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
+            if (aRect.Contains(aPos))
+                return pAcc;
         }
     }
 

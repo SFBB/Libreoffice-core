@@ -569,21 +569,21 @@ rtl::Reference<VCLXAccessibleToolBoxItem> VCLXAccessibleToolBox::GetItemAccessib
     return xChild;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleToolBox::getAccessibleAtPoint( const awt::Point& _rPoint )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleToolBox::GetAccessibleAtPoint(const awt::Point& _rPoint)
 {
     comphelper::OExternalLockGuard aGuard( this );
 
-    Reference< XAccessible > xAccessible;
     VclPtr< ToolBox > pToolBox = GetAs< ToolBox >();
     if ( pToolBox )
     {
         ToolBox::ImplToolItems::size_type nItemPos
             = pToolBox->GetItemPos(vcl::unohelper::ConvertToVCLPoint(_rPoint));
         if ( nItemPos != ToolBox::ITEM_NOTFOUND )
-            xAccessible = getAccessibleChild( nItemPos );
+            return GetAccessibleChild(nItemPos);
     }
 
-    return xAccessible;
+    return {};
 }
 
 rtl::Reference<VCLXAccessibleToolBoxItem>
