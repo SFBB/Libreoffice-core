@@ -28,6 +28,7 @@
 #include <biffhelper.hxx>
 #include <formulaparser.hxx>
 #include <richstringcontext.hxx>
+#include <richvaluebuffer.hxx>
 #include <sal/log.hxx>
 #include <o3tl/string_view.hxx>
 
@@ -178,10 +179,16 @@ void SheetDataContext::onEndElement()
                 // #VALUE! and reclassify via valueMetadata.
                 // Plumbing this through keeps the import path from writing
                 // reference cells over the blocker.
+                // The value metadata says which error the #VALUE! stands for.
+                // Without value metadata, a #VALUE! on a dynamic array master
+                // reads as a blocked spill.
+                const OUString aErrorName
+                    = getRichValues().getErrorName(maCellData.mnValueMetadata);
                 const bool bCachedSpill
                     = maCellData.mnCellType == XML_e
                       && mbCellMetadata
-                      && maCellValue == u"#VALUE!";
+                      && (aErrorName.isEmpty() ? maCellValue == u"#VALUE!"
+                                               : aErrorName == u"#SPILL!");
                 setCellArrayFormula(maFmlaData.maFormulaRef, maCellData.maCellAddr, maFormulaStr,
                                     bCachedSpill, mbCellMetadata);
             }
@@ -221,7 +228,17 @@ void SheetDataContext::onEndElement()
             }
         break;
         case XML_e:
-            mrSheetData.setErrorCell( maCellData, maCellValue );
+            if( maCellData.mnValueMetadata > 0
+                && getRichValues().isImage( maCellData.mnValueMetadata ) )
+                mrSheetData.setImageCell( maCellData );
+            else
+            {
+                // The value metadata says which error a #VALUE! like #SPILL! stands for.
+                const OUString aErrorName
+                    = getRichValues().getErrorName( maCellData.mnValueMetadata );
+                mrSheetData.setErrorCell( maCellData,
+                                          aErrorName.isEmpty() ? maCellValue : aErrorName );
+            }
         break;
         case XML_str:
             mrSheetData.setStringCell( maCellData, maCellValue );
@@ -375,6 +392,10 @@ bool SheetDataContext::importCell( const AttributeList& rAttribs )
         // is irrelevant for us currently - we only need to know it's a dynamic
         //  array master.
         mbCellMetadata = rAttribs.getInteger(XML_cm, 0) > 0;
+        /*  The vm attribute names an entry of the value metadata of the workbook, counting from
+            one. A cell that holds a picture carries the error value #VALUE! and points that way at
+            the rich value that names the picture. */
+        maCellData.mnValueMetadata = rAttribs.getInteger(XML_vm, 0);
 
         // reset cell value, formula settings, and inline string
         maCellValue.clear();

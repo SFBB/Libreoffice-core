@@ -30,6 +30,8 @@
 
 #include <map>
 #include <memory>
+#include <patattr.hxx>
+#include <vcl/graph.hxx>
 #include <unordered_map>
 #include <o3tl/sorted_vector.hxx>
 
@@ -149,11 +151,18 @@ private:
 class XclExpShrfmla : public XclExpRangeFmlaBase
 {
 public:
-    /** Creates a SHRFMLA record that consists of the passed cell address only. */
-    explicit            XclExpShrfmla( const XclTokenArrayRef& xTokArr, const ScAddress& rScPos );
+    /** Creates a SHRFMLA record that consists of the passed cell address only. The index is the
+        number of the shared formula in its sheet, counting from zero. */
+    explicit XclExpShrfmla(const XclTokenArrayRef& xTokArr, const ScAddress& rScPos,
+                           sal_uInt32 nSharedIndex);
 
     /** Extends the cell range to include the passed cell address. */
     void                ExtendRange( const ScAddress& rScPos );
+
+    /** Returns the number of the shared formula in its sheet, counting from zero. */
+    sal_uInt32 GetSharedIndex() const { return mnSharedIndex; }
+    /** Returns the range that holds all cells of the shared formula. */
+    const XclRange& GetXclRange() const { return maXclRange; }
 
     /** Creates and returns the token array for a corresponding FORMULA cell record. */
     virtual XclTokenArrayRef CreateCellTokenArray( const XclExpRoot& rRoot ) const override;
@@ -164,8 +173,9 @@ private:
     virtual void        WriteBody( XclExpStream& rStrm ) override;
 
 private:
-    XclTokenArrayRef    mxTokArr;       /// The token array of a shared formula.
-    sal_uInt8           mnUsedCount;    /// Number of FORMULA records referring to this record.
+    XclTokenArrayRef mxTokArr; /// The token array of a shared formula.
+    sal_uInt8 mnUsedCount = 1; /// Number of FORMULA records referring to this record.
+    sal_uInt32 mnSharedIndex;  /// Number of the shared formula in its sheet.
 };
 
 typedef rtl::Reference< XclExpShrfmla > XclExpShrfmlaRef;
@@ -382,6 +392,27 @@ private:
 
 private:
     bool                mbValue;        /// The cell value.
+};
+
+/** Represents a cell that holds a picture.
+
+    The cell carries the error value #VALUE! together with a value metadata index. That index leads
+    through the metadata part and the rich value parts of the workbook to the picture. Readers that
+    do not know rich values show the error value, which is what the format intends. */
+class XclExpRichValueCell : public XclExpSingleCellBase
+{
+public:
+    explicit            XclExpRichValueCell( const XclExpRoot& rRoot, const XclAddress& rXclPos,
+                            const ScAddress& rScPos, const ScPatternAttr* pPattern,
+                            sal_uInt32 nForcedXFId, const Graphic& rGraphic );
+
+    virtual void        SaveXml( XclExpXmlStream& rStrm ) override;
+private:
+    virtual void        WriteContents( XclExpStream& rStrm ) override;
+
+private:
+    ScAddress           maScPos;        /// The address of the cell in the Calc document.
+    Graphic             maGraphic;      /// The picture that sits in the cell.
 };
 
 class XclExpHyperlinkHelper;
@@ -723,6 +754,8 @@ public:
     sal_uInt16   GetXFIndex() const { return maXFId.mnXFIndex; }
     /** Returns the number of columns represented by this record. */
     sal_uInt16   GetColCount() const { return mnLastXclCol - mnFirstXclCol + 1; }
+    /** Returns the most used cell format of the column(s), which is its default format. */
+    const ScPatternAttr* GetDefPattern() const { return maDefPattern.getScPatternAttr(); }
 
     /** Returns true, if the column has default format and width. Also sets mbCustomWidth */
     bool                IsDefault( const XclExpDefcolwidth& rDefColWidth );
@@ -735,6 +768,7 @@ private:
 
 private:
     XclExpXFId          maXFId;             /// The XF identifier for column default format.
+    CellAttributeHolder maDefPattern;       /// The cell format the XF identifier was made from.
     bool                mbCustomWidth;      /// True = Column width is different from default width
     sal_uInt16          mnWidth;            /// Excel width of the column.
     sal_uInt16          mnScWidth;          /// Calc width of the column.
@@ -768,6 +802,10 @@ public:
     virtual void        SaveXml( XclExpXmlStream& rStrm ) override;
     sal_uInt8           GetHighestOutlineLevel() const { return mnHighestOutlineLevel; }
     double              GetDefColWidth() const { return maDefcolwidth.GetValue(); }
+    /** Returns the default cell format of the passed column. One record per column exists
+        until Finalize() merges columns that share a format, so before that the passed column
+        is the record index. */
+    const ScPatternAttr* GetDefPattern( SCCOL nScCol ) const;
 
 private:
     typedef XclExpRecordList< XclExpColinfo >   XclExpColinfoList;
@@ -918,6 +956,9 @@ public:
     void                AppendCell( XclExpCellRef const & xCell, bool bIsMergedBase );
     /** Forces insertion of all ROW records before the passed row. */
     void                CreateRows( SCROW nFirstFreeScRow );
+    /** Records that the passed row exists and holds no cell. A ROW record is inserted only
+        where the row settings differ from the row before it. */
+    void                CreateEmptyRow( SCROW nScRow );
 
     /** Converts all XF identifiers into the Excel XF indexes and calculates default formats.
         @param rDefRowData  (out-param) The default row format is returned here.

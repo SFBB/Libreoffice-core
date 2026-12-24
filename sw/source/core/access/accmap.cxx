@@ -1262,22 +1262,18 @@ void SwAccessibleMap::InvalidateShapeInParaSelection()
                         const SwFormatAnchor& rAnchor = pFrameFormat->GetAnchor();
                         if( rAnchor.GetAnchorId() == RndStdIds::FLY_AS_CHAR )
                         {
-                            uno::Reference< XAccessible > xAccParent = pAccFrame->getAccessibleParent();
-                            if (xAccParent.is())
+                            rtl::Reference<comphelper::OAccessible> pAccParent = pAccFrame->GetAccessibleParent();
+                            if (pAccParent.is() && (pAccParent->getAccessibleRole() == AccessibleRole::PARAGRAPH ||
+                                                     pAccParent->getAccessibleRole() == AccessibleRole::BLOCK_QUOTE))
                             {
-                                uno::Reference< XAccessibleContext > xAccContext = xAccParent->getAccessibleContext();
-                                if(xAccContext.is() && (xAccContext->getAccessibleRole() == AccessibleRole::PARAGRAPH ||
-                                                         xAccContext->getAccessibleRole() == AccessibleRole::BLOCK_QUOTE))
+                                SwAccessibleParagraph* pAccPara = static_cast<SwAccessibleParagraph*>(pAccParent.get());
+                                if (pAccFrame->IsSelectedInDoc())
                                 {
-                                    SwAccessibleParagraph* pAccPara = static_cast< SwAccessibleParagraph *>(xAccContext.get());
-                                    if(pAccFrame->IsSelectedInDoc())
-                                    {
-                                        m_setParaAdd.insert(pAccPara);
-                                    }
-                                    else if (!m_setParaAdd.contains(pAccPara))
-                                    {
-                                        m_setParaRemove.insert(pAccPara);
-                                    }
+                                    m_setParaAdd.insert(pAccPara);
+                                }
+                                else if (!m_setParaAdd.contains(pAccPara))
+                                {
+                                    m_setParaRemove.insert(pAccPara);
                                 }
                             }
                         }
@@ -1503,18 +1499,14 @@ void SwAccessibleMap::DoInvalidateShapeSelection(bool bInvalidateFocusMode /*=fa
                 const SwFormatAnchor& rAnchor = pFrameFormat->GetAnchor();
                 if( rAnchor.GetAnchorId() == RndStdIds::FLY_AS_CHAR )
                 {
-                    uno::Reference< XAccessible > xPara = pAccShape->getAccessibleParent();
-                    if (xPara.is())
+                    rtl::Reference<comphelper::OAccessible> pPara = pAccShape->GetAccessibleParent();
+                    if (pPara.is() && (pPara->getAccessibleRole() == AccessibleRole::PARAGRAPH
+                                              || pPara->getAccessibleRole() == AccessibleRole::BLOCK_QUOTE))
                     {
-                        uno::Reference< XAccessibleContext > xParaContext = xPara->getAccessibleContext();
-                        if (xParaContext.is() && (xParaContext->getAccessibleRole() == AccessibleRole::PARAGRAPH
-                                                  || xParaContext->getAccessibleRole() == AccessibleRole::BLOCK_QUOTE))
+                        SwAccessibleParagraph* pAccPara = static_cast< SwAccessibleParagraph*>(pPara.get());
+                        if (pAccPara)
                         {
-                            SwAccessibleParagraph* pAccPara = static_cast< SwAccessibleParagraph *>(xPara.get());
-                            if (pAccPara)
-                            {
-                                m_setParaAdd.insert(pAccPara);
-                            }
+                            m_setParaAdd.insert(pAccPara);
                         }
                     }
                 }
@@ -1873,7 +1865,8 @@ void SwAccessibleMap::RemoveGroupContext(const SdrObject *pParentObj)
 }
 //End
 
-void SwAccessibleMap::AddGroupContext(const SdrObject *pParentObj, uno::Reference < XAccessible > const & xAccParent)
+void SwAccessibleMap::AddGroupContext(const SdrObject* pParentObj,
+                                      const rtl::Reference<comphelper::OAccessible>& rpAccParent)
 {
     DBG_TESTSOLARMUTEX();
 
@@ -1884,33 +1877,26 @@ void SwAccessibleMap::AddGroupContext(const SdrObject *pParentObj, uno::Referenc
     if (!pParentObj->IsGroupObject())
         return;
 
-    if (!xAccParent.is())
+    if (!rpAccParent.is())
         return;
 
-    uno::Reference < XAccessibleContext > xContext = xAccParent->getAccessibleContext();
-    if (!xContext.is())
-        return;
-
-    sal_Int64 nChildren = xContext->getAccessibleChildCount();
+    sal_Int64 nChildren = rpAccParent->getAccessibleChildCount();
     for(sal_Int64 i = 0; i<nChildren; i++)
     {
-        uno::Reference < XAccessible > xChild = xContext->getAccessibleChild(i);
-        if (xChild.is())
+        rtl::Reference<comphelper::OAccessible> pChild = rpAccParent->GetAccessibleChild(i);
+        if (pChild.is())
         {
-            uno::Reference < XAccessibleContext > xChildContext = xChild->getAccessibleContext();
-            if (xChildContext.is())
+            short nRole = pChild->getAccessibleRole();
+            if (nRole == AccessibleRole::SHAPE)
             {
-                short nRole = xChildContext->getAccessibleRole();
-                if (nRole == AccessibleRole::SHAPE)
+                ::accessibility::AccessibleShape* pAccShape
+                    = static_cast<::accessibility::AccessibleShape*>(pChild.get());
+                uno::Reference<drawing::XShape> xShape = pAccShape->GetXShape();
+                if (xShape.is())
                 {
-                    ::accessibility::AccessibleShape* pAccShape = static_cast < ::accessibility::AccessibleShape* >( xChild.get());
-                    uno::Reference < drawing::XShape > xShape = pAccShape->GetXShape();
-                    if (xShape.is())
-                    {
-                        SdrObject* pObj = SdrObject::getSdrObjectFromXShape(xShape);
-                        AddShapeContext(pObj, pAccShape);
-                        AddGroupContext(pObj,xChild);
-                    }
+                    SdrObject* pObj = SdrObject::getSdrObjectFromXShape(xShape);
+                    AddShapeContext(pObj, pAccShape);
+                    AddGroupContext(pObj, pChild);
                 }
             }
         }

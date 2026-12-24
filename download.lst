@@ -65,8 +65,8 @@ DRAGONBOX_TARBALL := dragonbox-1.1.3.tar.gz
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
-FAST_FLOAT_SHA256SUM := cfba46a91942ccf9261a442f3e07b7b3e08f59cf50cbcaeff2c442732f2441d7
-FAST_FLOAT_TARBALL := fast_float-9.0.0.tar.gz
+FAST_FLOAT_SHA256SUM := 9626c2e310e0ae2f96efb971ccfa612c92fe9a3a4b13620098bf95feaf9b25a6
+FAST_FLOAT_TARBALL := fast_float-9.0.2.tar.gz
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
@@ -344,9 +344,9 @@ ICU_DATA_TARBALL := icu4c-79.1-data.zip
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
-JAVA_WEBSOCKET_SHA256SUM := f3ce29efde338707241d47ab4784b19a1e3658bfa0564b5bc5f80c27e5118728
+JAVA_WEBSOCKET_SHA256SUM := 01d84db581aaf97c0692ab842ddbcc685f93cf8040eb4f38e2a3d74847bf42da
 # please also adjust the version in ridljar/pom.libreoffice.xml
-JAVA_WEBSOCKET_TARBALL := Java-WebSocket-1.6.0.tar.gz
+JAVA_WEBSOCKET_TARBALL := Java-WebSocket-1.6.1.tar.gz
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
