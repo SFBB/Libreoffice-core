@@ -266,8 +266,10 @@ void PPTShape::addShape(
         Reference<lang::XMultiServiceFactory> xServiceFact(rFilterBase.getModel(), UNO_QUERY_THROW);
         bool bClearText = false;
 
+        // A group that fills a placeholder stays a group, to hold its children.
         if (sServiceName != "com.sun.star.drawing.GraphicObjectShape" &&
-            sServiceName != "com.sun.star.drawing.OLE2Shape")
+            sServiceName != "com.sun.star.drawing.OLE2Shape" &&
+            sServiceName != "com.sun.star.drawing.GroupShape")
         {
             static constexpr OUString sOutlinerShapeService(u"com.sun.star.presentation.OutlinerShape"_ustr);
             SAL_INFO("oox.ppt","has master: " << std::hex << rSlidePersist.getMasterPersist().get());
@@ -601,7 +603,8 @@ void PPTShape::addShape(
             if (xShapes.is())
             {
                 // temporarily remember setting
-                NamedShapePairs* pDiagramFontHeights(rFilterBase.getDiagramFontHeights());
+                std::shared_ptr<NamedShapePairs> pDiagramFontHeights(
+                    rFilterBase.getDiagramFontHeights());
 
                 // for shapes unequal to FRAMETYPE_DIAGRAM do
                 // disable DiagramFontHeights recording

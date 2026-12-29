@@ -96,6 +96,23 @@ uno::Reference<drawing::XShape> findChildShapeByText(const uno::Reference<drawin
 
     return uno::Reference<drawing::XShape>();
 }
+
+/// how many shapes below xShape, xShape itself included, show the text rText
+sal_Int32 countShapesByText(const uno::Reference<drawing::XShape>& xShape, const OUString& rText)
+{
+    sal_Int32 nCount(0);
+    uno::Reference<text::XText> xText(xShape, uno::UNO_QUERY);
+    if (xText.is() && xText->getString() == rText)
+        nCount++;
+
+    uno::Reference<container::XIndexAccess> xGroup(xShape, uno::UNO_QUERY);
+    if (xGroup.is())
+        for (sal_Int32 i = 0; i < xGroup->getCount(); i++)
+            nCount += countShapesByText(
+                uno::Reference<drawing::XShape>(xGroup->getByIndex(i), uno::UNO_QUERY), rText);
+
+    return nCount;
+}
 /// the size the first run of xShape is shown at, with the shape's autofit scale
 double shownTextSize(const uno::Reference<drawing::XShape>& xShape)
 {
@@ -346,6 +363,29 @@ CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testRotation)
     uno::Reference<beans::XPropertySet> xShape2(xShapeGroup->getByIndex(3), uno::UNO_QUERY_THROW);
     CPPUNIT_ASSERT_EQUAL(sal_Int32(12000),
                          xShape2->getPropertyValue(u"RotateAngle"_ustr).get<sal_Int32>());
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testTurnedShapeLiesWithItsDiagonalFlat)
+{
+    // a flat box turned by 75 degrees: the shape stops where its diagonal lies flat, two corners
+    // on the long sides of the box, as the reference program draws it
+    createSdImpressDoc("pptx/smartart-turned-shape-flat-diagonal.pptx");
+    SdrObject* pDiagram(SdrObject::getSdrObjectFromXShape(getShapeFromPage(0, 0)));
+    CPPUNIT_ASSERT(nullptr != pDiagram);
+    pDiagram->getDiagramHelper()->reLayout();
+
+    uno::Reference<container::XIndexAccess> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    CPPUNIT_ASSERT(xDiagram.is());
+    uno::Reference<drawing::XShape> xTurned;
+    for (sal_Int32 n = 0; n < xDiagram->getCount() && !xTurned.is(); ++n)
+    {
+        uno::Reference<beans::XPropertySet> xChild(xDiagram->getByIndex(n), uno::UNO_QUERY);
+        if (xChild.is() && xChild->getPropertyValue(u"RotateAngle"_ustr).get<sal_Int32>() != 0)
+            xTurned.set(xChild, uno::UNO_QUERY);
+    }
+    CPPUNIT_ASSERT(xTurned.is());
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(3623.0, double(xTurned->getSize().Width), 5.0);
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(13523.0, double(xTurned->getSize().Height), 5.0);
 }
 
 CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testTextAutoRotation)
@@ -2171,6 +2211,75 @@ CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testRelayoutPlacesProcessNodesWhereTh
                       getShapeBoxByText(xLaidOut, rNode.first));
 }
 
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testRelayoutShowsTheTextOfADrawnShapeOnce)
+{
+    // the drawing has one shape for the arrow and the hidden text node over it, with the
+    // children's text in it
+    createSdImpressDoc("pptx/smartart-drawing-shape-and-text-node.pptx");
+    const OUString aChildren(u"Twenty-one\nTwenty-two"_ustr);
+    CPPUNIT_ASSERT_EQUAL(
+        sal_Int32(1),
+        countShapesByText(uno::Reference<drawing::XShape>(getShapeFromPage(0, 0), uno::UNO_QUERY),
+                          aChildren));
+
+    // laid out again the text node shows the text, the arrow none
+    CPPUNIT_ASSERT_EQUAL(sal_Int32(1), countShapesByText(reLayoutDiagram(), aChildren));
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testArrowDotStandsOverTheTopOfItsBox)
+{
+    // the dot at the tip of the arrow is centred a little above the top of its composite
+    createSdImpressDoc("pptx/smartart-arrow-dot-above-its-box.pptx");
+    std::vector<uno::Reference<drawing::XShape>> aEllipses;
+    collectShapesWithGeometry(
+        uno::Reference<drawing::XShape>(getShapeFromPage(0, 0), uno::UNO_QUERY),
+        u"ooxml-ellipse"_ustr, aEllipses);
+    CPPUNIT_ASSERT(!aEllipses.empty());
+
+    // the dots are the smallest ellipses, the arrow's rows of them the topmost
+    sal_Int32 nDot(SAL_MAX_INT32);
+    for (const auto& xEllipse : aEllipses)
+        nDot = std::min(nDot, xEllipse->getSize().Width);
+    std::vector<sal_Int32> aRows;
+    for (const auto& xEllipse : aEllipses)
+        if (xEllipse->getSize().Width == nDot)
+            aRows.push_back(xEllipse->getPosition().Y);
+    std::sort(aRows.begin(), aRows.end());
+    aRows.erase(std::unique(aRows.begin(), aRows.end(),
+                            [](sal_Int32 nA, sal_Int32 nB) { return nB - nA < 5; }),
+                aRows.end());
+    CPPUNIT_ASSERT(aRows.size() >= 3);
+
+    // the tip stands a step above the next row, as that row does above the one after it
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(double(aRows[2] - aRows[1]), double(aRows[1] - aRows[0]), 5.0);
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testRingArrowWithoutPadsRunsMostOfTheWay)
+{
+    // the arrows between the circles state no pads
+    createSdImpressDoc("pptx/smartart-ring-arrow-without-pads.pptx");
+    const uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    std::vector<uno::Reference<drawing::XShape>> aCircles, aArrows;
+    collectShapesWithGeometry(xDiagram, u"ooxml-ellipse"_ustr, aCircles);
+    collectShapesWithGeometry(xDiagram, u"ooxml-rightArrow"_ustr, aArrows);
+    CPPUNIT_ASSERT_EQUAL(size_t(4), aCircles.size());
+    CPPUNIT_ASSERT_EQUAL(size_t(4), aArrows.size());
+
+    // the way between two neighbours, from edge to edge
+    double fNearest(std::numeric_limits<double>::max());
+    for (size_t a = 0; a < aCircles.size(); ++a)
+        for (size_t b = a + 1; b < aCircles.size(); ++b)
+        {
+            const awt::Point aA(aCircles[a]->getPosition()), aB(aCircles[b]->getPosition());
+            fNearest = std::min(fNearest, std::hypot(double(aA.X - aB.X), double(aA.Y - aB.Y)));
+        }
+    const double fWay(fNearest - aCircles[0]->getSize().Width);
+
+    // 0.47 of it is left free, as for any connector without pads
+    for (const auto& xArrow : aArrows)
+        CPPUNIT_ASSERT_DOUBLES_EQUAL(0.53 * fWay, double(xArrow->getSize().Width), 0.01 * fWay);
+}
+
 CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testAddedChildGetsTheSameConnectorLineAsItsSiblings)
 {
     createSdImpressDoc("pptx/smartart-hierarchy3-two-parents.pptx");
@@ -2707,6 +2816,153 @@ CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testDiagramReferenceInMainNamespace)
     CPPUNIT_ASSERT(findChildShapeByText(xDiagram, u"One"_ustr).is());
     CPPUNIT_ASSERT(findChildShapeByText(xDiagram, u"Two"_ustr).is());
     CPPUNIT_ASSERT(findChildShapeByText(xDiagram, u"Three"_ustr).is());
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testFontBoundInABranchNotTakenHasNoEffect)
+{
+    // the copy's layout binds the arrows' text to half of the texts below, but only in the
+    // branch for a single entry, and the data has four
+    createSdImpressDoc("pptx/smartart-increasing-arrows-margins.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xArrow(findChildShapeByText(xDiagram, u"One"_ustr));
+    CPPUNIT_ASSERT(xArrow.is());
+    const double fWithout(shownTextSize(xArrow));
+
+    dispose();
+
+    createSdImpressDoc("pptx/smartart-font-bound-in-untaken-branch.pptx");
+    xDiagram.set(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    xArrow = findChildShapeByText(xDiagram, u"One"_ustr);
+    CPPUNIT_ASSERT(xArrow.is());
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(fWithout, shownTextSize(xArrow), 0.5);
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testHiddenTextIsDrawnOverItsNode)
+{
+    // the layout states the hidden text node before the node it is written on
+    createSdImpressDoc("pptx/smartart-hidden-text-over-its-node.pptx");
+    uno::Reference<drawing::XShapes> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    CPPUNIT_ASSERT(xDiagram.is());
+    sal_Int32 nText(-1), nNode(-1);
+    awt::Point aTextAt;
+    for (sal_Int32 i = 0; i < xDiagram->getCount(); ++i)
+    {
+        uno::Reference<drawing::XShape> xShape(xDiagram->getByIndex(i), uno::UNO_QUERY);
+        uno::Reference<text::XText> xText(xShape, uno::UNO_QUERY);
+        if (xText.is() && xText->getString().startsWith("One"))
+        {
+            nText = i;
+            aTextAt = xShape->getPosition();
+        }
+    }
+    CPPUNIT_ASSERT(nText >= 0);
+    for (sal_Int32 i = 0; i < xDiagram->getCount(); ++i)
+    {
+        uno::Reference<drawing::XShape> xShape(xDiagram->getByIndex(i), uno::UNO_QUERY);
+        uno::Reference<text::XText> xText(xShape, uno::UNO_QUERY);
+        if (i != nText && xText.is() && xText->getString().isEmpty()
+            && std::abs(xShape->getPosition().X - aTextAt.X) < 5
+            && std::abs(xShape->getPosition().Y - aTextAt.Y) < 5)
+            nNode = i;
+    }
+    CPPUNIT_ASSERT(nNode >= 0);
+    CPPUNIT_ASSERT_GREATER(nNode, nText);
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testHiddenArrowKeepsItsTextRoom)
+{
+    // the parent's text node is a turned arrow with its geometry hidden, its text has the
+    // arrow's stem, a half of the box across
+    createSdImpressDoc("pptx/smartart-hidden-arrow-text-room.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xParent(findChildShapeByText(xDiagram, u"One"_ustr));
+    uno::Reference<drawing::XShape> xChildren(
+        findChildShapeByText(xDiagram, u"Eleven\nTwelve\nThirteen"_ustr));
+    CPPUNIT_ASSERT(xParent.is());
+    CPPUNIT_ASSERT(xChildren.is());
+    CPPUNIT_ASSERT_LESS(shownTextSize(xChildren), shownTextSize(xParent));
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testHiddenTextStandsInItsArrowsTextArea)
+{
+    // the hidden text node draws nothing, and its text stands where the arrow it is written on
+    // has its text, the arrow's stem
+    createSdImpressDoc("pptx/smartart-hidden-arrow-text-room.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xText(findChildShapeByText(xDiagram, u"One"_ustr));
+    CPPUNIT_ASSERT(xText.is());
+    auto pText(dynamic_cast<SdrObjCustomShape*>(SdrObject::getSdrObjectFromXShape(xText)));
+    CPPUNIT_ASSERT(pText);
+    std::vector<uno::Reference<drawing::XShape>> aArrows;
+    collectShapesWithGeometry(xDiagram, u"ooxml-rightArrow"_ustr, aArrows);
+    SdrObjCustomShape* pArrow(nullptr);
+    for (const auto& xArrow : aArrows)
+    {
+        auto pOne(dynamic_cast<SdrObjCustomShape*>(SdrObject::getSdrObjectFromXShape(xArrow)));
+        if (pOne && pOne->GetSnapRect() == pText->GetSnapRect())
+            pArrow = pOne;
+    }
+    CPPUNIT_ASSERT(pArrow);
+    tools::Rectangle aTextArea, aArrowArea;
+    CPPUNIT_ASSERT(pText->GetTextBounds(aTextArea));
+    CPPUNIT_ASSERT(pArrow->GetTextBounds(aArrowArea));
+    CPPUNIT_ASSERT_EQUAL(aArrowArea, aTextArea);
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testTransitionOfNoWidthLeavesNoGap)
+{
+    // the row states its transitions as 0 of its width, so the nodes stand side by side
+    createSdImpressDoc("pptx/smartart-sibtrans-factor-zero.pptx");
+    SdrObject* pDiagram(SdrObject::getSdrObjectFromXShape(getShapeFromPage(0, 0)));
+    CPPUNIT_ASSERT(nullptr != pDiagram);
+    pDiagram->getDiagramHelper()->reLayout();
+
+    std::vector<tools::Rectangle> aNodes;
+    for (const std::u16string_view aStart : { u"1", u"2", u"Three" })
+    {
+        SdrObject* pNode(findShapeByTextStart(*pDiagram, aStart));
+        CPPUNIT_ASSERT(nullptr != pNode);
+        aNodes.push_back(pNode->GetSnapRect());
+    }
+    std::sort(aNodes.begin(), aNodes.end(),
+              [](const tools::Rectangle& rA, const tools::Rectangle& rB)
+              { return rA.Left() < rB.Left(); });
+    for (size_t n = 1; n < aNodes.size(); ++n)
+        CPPUNIT_ASSERT_LESSEQUAL(tools::Long(5),
+                                 std::abs(aNodes[n].Left() - aNodes[n - 1].Right()));
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testFontSetByHandIsTheOneMeasured)
+{
+    // every text is set to DejaVu Serif by hand while the theme has Calibri, and the arrows'
+    // texts hold one line of it at 25 points
+    createSdImpressDoc("pptx/smartart-font-set-by-hand.pptx");
+    SdrObject* pDiagram(SdrObject::getSdrObjectFromXShape(getShapeFromPage(0, 0)));
+    CPPUNIT_ASSERT(nullptr != pDiagram);
+    pDiagram->getDiagramHelper()->reLayout();
+
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xArrow(findChildShapeByText(xDiagram, u"One"_ustr));
+    CPPUNIT_ASSERT(xArrow.is());
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(25.0, shownTextSize(xArrow), 0.5);
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testFixedHeightTextShrinksBeforeItGrows)
+{
+    // the nodes are 60 mm high and their rules shrink the font before the height may grow, so
+    // the node with the level 2 texts stays in line with the others
+    createSdImpressDoc("pptx/smartart-fixed-height.pptx");
+    SdrObject* pDiagram(SdrObject::getSdrObjectFromXShape(getShapeFromPage(0, 1)));
+    CPPUNIT_ASSERT(nullptr != pDiagram);
+    pDiagram->getDiagramHelper()->reLayout();
+
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 1), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xOne(findChildShapeByText(xDiagram, u"One"_ustr));
+    uno::Reference<drawing::XShape> xTwo(
+        findChildShapeByText(xDiagram, u"Two\nLevel 2 first\nLevel 2 second"_ustr));
+    CPPUNIT_ASSERT(xOne.is());
+    CPPUNIT_ASSERT(xTwo.is());
+    CPPUNIT_ASSERT_EQUAL(xOne->getPosition().Y, xTwo->getPosition().Y);
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();

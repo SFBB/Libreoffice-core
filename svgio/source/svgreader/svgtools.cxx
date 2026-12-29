@@ -22,8 +22,13 @@
 #include <rtl/uri.hxx>
 #include <tools/color.hxx>
 #include <rtl/character.hxx>
+#include <tools/stream.hxx>
 #include <tools/urlobj.hxx>
+#include <unotools/mediadescriptor.hxx>
 #include <unotools/securityoptions.hxx>
+#include <unotools/ucbstreamhelper.hxx>
+#include <com/sun/star/io/XInputStream.hpp>
+#include <comphelper/sequenceashashmap.hxx>
 #include <rtl/math.hxx>
 #include <o3tl/numeric.hxx>
 #include <o3tl/string_view.hxx>
@@ -681,7 +686,7 @@ namespace svgio::svgreader
                         sal_Int32 nPos(strlen(aStrRgb));
                         bool bIsRGBA = false;
 
-                        if('a' == rCandidate[nPos])
+                        if (nPos < nLen && rCandidate[nPos] == 'a')
                         {
                             //Delete the 'a' from 'rbga'
                             skip_char(rCandidate, 'a', nPos, nPos + 1);
@@ -826,13 +831,10 @@ namespace svgio::svgreader
 
             SvgNumber aVal;
 
-            while (nPos < nLen)
+            while (readNumberAndUnit(rCandidate, nPos, aVal, nLen))
             {
-                if(readNumberAndUnit(rCandidate, nPos, aVal, nLen))
-                {
-                    aVector.push_back(aVal.solve(rInfoProvider));
-                    skip_char(rCandidate, ' ', ',', nPos, nLen);
-                }
+                aVector.push_back(aVal.solve(rInfoProvider));
+                skip_char(rCandidate, ' ', ',', nPos, nLen);
             }
 
             return aVector;
@@ -1081,19 +1083,16 @@ namespace svgio::svgreader
 
                 skip_char(rCandidate, ' ', nPos, nLen);
 
-                if('"' == rCandidate[nPos])
+                if (nPos < nLen && (rCandidate[nPos] == '"' || rCandidate[nPos] == '\''))
                 {
-                    aLimiter = '"';
-                    ++nPos;
-                }
-                else if('\'' == rCandidate[nPos])
-                {
-                    aLimiter = '\'';
+                    aLimiter = rCandidate[nPos];
                     ++nPos;
                 }
 
                 skip_char(rCandidate, ' ', nPos, nLen);
-                skip_char(rCandidate, '#', nPos, nPos + 1);
+                if (nPos < nLen && rCandidate[nPos] == '#')
+                    ++nPos;
+
                 OUStringBuffer aTokenValue;
 
                 copyToLimiter(rCandidate, aLimiter, nPos, aTokenValue, nLen);
@@ -1392,6 +1391,15 @@ namespace svgio::svgreader
                 return OUString();
             }
 
+            // not, for example, a stream of another open document
+            const INetProtocol eProtocol = INetURLObject(aAbsoluteUrl).GetProtocol();
+            if (eProtocol != INetProtocol::File && eProtocol != INetProtocol::Http
+                && eProtocol != INetProtocol::Https)
+            {
+                SAL_WARN("svg", "ignore unsupported protocol: " << rUrl);
+                return OUString();
+            }
+
             // An SVG inside a document is read from a stream and has no location, so it opens no
             // picture outside itself.
             if (rDocumentPath.isEmpty())
@@ -1414,6 +1422,19 @@ namespace svgio::svgreader
             if (!rData.empty() || rUrl.isEmpty())
                 return OUString();
             return resolveImageUrl(rDocumentPath, rUrl);
+        }
+
+        std::unique_ptr<SvStream> openExternalImage(const OUString& rAbsoluteUrl)
+        {
+            comphelper::SequenceAsHashMap aDescriptor;
+            aDescriptor[utl::MediaDescriptor::PROP_URL] <<= rAbsoluteUrl;
+            aDescriptor[utl::MediaDescriptor::PROP_READONLY] <<= true;
+            if (!utl::MediaDescriptor::addInputStreamOwnLock(aDescriptor))
+                return nullptr;
+
+            return utl::UcbStreamHelper::CreateStream(aDescriptor.getUnpackedValueOrDefault(
+                utl::MediaDescriptor::PROP_INPUTSTREAM,
+                css::uno::Reference<css::io::XInputStream>()));
         }
 
         // #i125325#

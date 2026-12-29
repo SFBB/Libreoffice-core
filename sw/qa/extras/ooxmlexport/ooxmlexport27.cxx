@@ -562,6 +562,19 @@ CPPUNIT_TEST_FIXTURE(Test, testDiagramReferenceInMainNamespace)
     assertXPath(pData, "//a:t[.='One']", 1);
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testTextBoxInTextFrame)
+{
+    // A text frame with a padding of 0.2 inches holds a picture, then a shape that has a text box.
+    createSwDoc("text-box-in-text-frame.fodt");
+    save(TestFilter::DOCX);
+
+    // The shape is written beside the frame, because a text box cannot hold another one.
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+    assertXPath(pXmlDoc, "//wps:wsp", 2);
+    assertXPath(pXmlDoc, "//wps:wsp//wps:wsp", 0);
+    assertXPath(pXmlDoc, "//wps:wsp[wps:txbx//pic:pic]/wps:bodyPr", "lIns", u"182880");
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testOleObjectShapeTypeId)
 {
     // An OLE object is saved to DOCX with the picture frame shape type, and its id has the
@@ -672,6 +685,22 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf44451DocxTranslatedCaption)
     CPPUNIT_ASSERT_EQUAL(1, countXPathNodes(pXmlDoc, sFullEndChoice));
     CPPUNIT_ASSERT_EQUAL(1, countXPathNodes(pXmlDoc, sFullStartFallback));
     CPPUNIT_ASSERT_EQUAL(1, countXPathNodes(pXmlDoc, sFullEndFallback));
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testContentControlAroundNote)
+{
+    // Each footnote and endnote has its whole text in a content control.
+    createSwDoc("content-control-around-note.docx");
+    saveAndReload(TestFilter::DOCX);
+
+    // The first two notes are the separators.
+    xmlDocUniquePtr pFootnotes = parseExport(u"word/footnotes.xml"_ustr);
+    assertXPath(pFootnotes, "/w:footnotes/w:footnote[3]/w:sdt/w:sdtContent/w:p", 1);
+    assertXPath(pFootnotes, "/w:footnotes/w:footnote[4]/w:sdt/w:sdtContent/w:p", 1);
+
+    xmlDocUniquePtr pEndnotes = parseExport(u"word/endnotes.xml"_ustr);
+    assertXPath(pEndnotes, "/w:endnotes/w:endnote[3]/w:sdt/w:sdtContent/w:p", 1);
+    assertXPath(pEndnotes, "/w:endnotes/w:endnote[4]/w:sdt/w:sdtContent/w:p", 1);
 }
 
 } // end of anonymous namespace
