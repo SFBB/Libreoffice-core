@@ -13,6 +13,7 @@
 #include <com/sun/star/frame/XLayoutManager.hpp>
 #include <osl/conditn.hxx>
 #include <osl/time.h>
+#include <sal/log.hxx>
 #include <salhelper/thread.hxx>
 #include <sfx2/viewfrm.hxx>
 #include <tools/stream.hxx>
@@ -56,11 +57,10 @@ class CSVHandler
     DataStream::Line& mrLine;
     size_t mnColCount;
     size_t mnCols;
-    const char* mpLineHead;
 
 public:
     CSVHandler( DataStream::Line& rLine, size_t nColCount ) :
-        mrLine(rLine), mnColCount(nColCount), mnCols(0), mpLineHead(rLine.maLine.getStr()) {}
+        mrLine(rLine), mnColCount(nColCount), mnCols(0) {}
 
     static void begin_parse() {}
     static void end_parse() {}
@@ -80,10 +80,9 @@ public:
         else
         {
             aCell.mbValue = false;
-            aCell.maStr.Pos = std::distance(mpLineHead, s.data());
-            aCell.maStr.Size = s.size();
+            aCell.maStr = OStringToOUString(s, RTL_TEXTENCODING_UTF8);
         }
-        mrLine.maCells.push_back(aCell);
+        mrLine.maCells.push_back(std::move(aCell));
 
         ++mnCols;
     }
@@ -197,10 +196,17 @@ private:
             {
                 rLine.maCells.clear();
                 mpStream->ReadLine(aBuffer);
-                rLine.maLine = aBuffer.toString(); // produces minimal string, and keeps buffer
                 CSVHandler aHdl(rLine, mnColCount);
-                orcus::csv_parser<CSVHandler> parser(rLine.maLine, aHdl, maConfig);
-                parser.parse();
+                orcus::csv_parser<CSVHandler> parser(aBuffer, aHdl, maConfig);
+                try
+                {
+                    parser.parse();
+                }
+                catch (const orcus::parse_error& rError)
+                {
+                    // The cells before the error stay in the line.
+                    SAL_WARN("sc.ui", "ReaderThread: " << rError.what());
+                }
             }
 
             aGuard.lock(); // lock
@@ -223,17 +229,6 @@ private:
 }
 
 DataStream::Cell::Cell() : mfValue(0.0), mbValue(true) {}
-
-DataStream::Cell::Cell( const Cell& r ) : mbValue(r.mbValue)
-{
-    if (r.mbValue)
-        mfValue = r.mfValue;
-    else
-    {
-        maStr.Pos = r.maStr.Pos;
-        maStr.Size = r.maStr.Size;
-    }
-}
 
 void DataStream::MakeToolbarVisible()
 {
@@ -488,7 +483,6 @@ void DataStream::Text2Doc()
     MoveData();
     {
         SCCOL nCol = maStartRange.aStart.Col();
-        const char* pLineHead = aLine.maLine.getStr();
         for (const Cell& rCell : aLine.maCells)
         {
             if (rCell.mbValue)
@@ -500,7 +494,7 @@ void DataStream::Text2Doc()
             {
                 maDocAccess.setStringCell(
                     ScAddress(nCol, mnCurRow, maStartRange.aStart.Tab()),
-                    OUString(pLineHead+rCell.maStr.Pos, rCell.maStr.Size, RTL_TEXTENCODING_UTF8));
+                    rCell.maStr);
             }
             ++nCol;
         }

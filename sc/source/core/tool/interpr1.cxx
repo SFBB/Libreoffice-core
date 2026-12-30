@@ -9135,19 +9135,23 @@ void ScInterpreter::ScSortBy()
     }
 }
 
-static void lcl_FillCell(const ScMatrixRef& pMatSource, const ScMatrixRef& pMatDest, SCSIZE nsC, SCSIZE nsR, SCSIZE ndC, SCSIZE ndR)
+void ScInterpreter::FillMatrixCell(const ScMatrixRef& pSource, const ScMatrixRef& pDestination,
+                                   SCSIZE nSourceColumn, SCSIZE nSourceRow,
+                                   SCSIZE nDestinationColumn, SCSIZE nDestinationRow)
 {
-    if (pMatSource->IsEmptyCell(nsC, nsR))
+    if (pSource->IsEmptyCell(nSourceColumn, nSourceRow))
     {
-        pMatDest->PutEmpty(ndC, ndR);
+        pDestination->PutEmpty(nDestinationColumn, nDestinationRow);
     }
-    else if (!pMatSource->IsStringOrEmpty(nsC, nsR))
+    else if (!pSource->IsStringOrEmpty(nSourceColumn, nSourceRow))
     {
-        pMatDest->PutDouble(pMatSource->GetDouble(nsC, nsR), ndC, ndR);
+        pDestination->PutDouble(pSource->GetDouble(nSourceColumn, nSourceRow),
+                                nDestinationColumn, nDestinationRow);
     }
     else
     {
-        pMatDest->PutString(pMatSource->GetString(nsC, nsR), ndC, ndR);
+        pDestination->PutString(pSource->GetString(nSourceColumn, nSourceRow),
+                                nDestinationColumn, nDestinationRow);
     }
 }
 
@@ -9222,7 +9226,7 @@ void ScInterpreter::ScTakeOrDrop(bool bTake)
     SCSIZE nMaxCol = nsC;
     if (nArgCols.has_value())
     {
-        if (o3tl::make_unsigned(std::abs(nArgCols.value())) < nsC)
+        if (o3tl::make_unsigned(std::abs(nArgCols.value())) <= nsC)
         {
             if (bTake)
             {
@@ -9250,7 +9254,7 @@ void ScInterpreter::ScTakeOrDrop(bool bTake)
     SCSIZE nMaxRow = nsR;
     if (nArgRows.has_value())
     {
-        if (o3tl::make_unsigned(std::abs(nArgRows.value())) < nsR)
+        if (o3tl::make_unsigned(std::abs(nArgRows.value())) <= nsR)
         {
             if (bTake)
             {
@@ -9303,7 +9307,7 @@ void ScInterpreter::ScTakeOrDrop(bool bTake)
     {
         for (SCSIZE row = 0; row < nRows; ++row)
         {
-            lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, col, row);
+            FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, col, row);
             ++iPos;
         }
     }
@@ -9424,9 +9428,9 @@ void ScInterpreter::ScChooseColsOrRows(bool bCols)
         for(SCSIZE row = 0; row < nRows; ++row)
         {
             if (bCols)
-                lcl_FillCell(pMatSource, pResMat, aParamsVector[col] - 1, row, col, row);
+                FillMatrixCell(pMatSource, pResMat, aParamsVector[col] - 1, row, col, row);
             else
-                lcl_FillCell(pMatSource, pResMat, col, aParamsVector[row] - 1, col, row);
+                FillMatrixCell(pMatSource, pResMat, col, aParamsVector[row] - 1, col, row);
         }
     }
 
@@ -9540,7 +9544,7 @@ void ScInterpreter::ScExpand()
         for (SCSIZE row = 0; row < nRows; ++row)
         {
             if (col < nsC && row < nsR)
-                lcl_FillCell(pMatSource, pResMat, col, row, col, row);
+                FillMatrixCell(pMatSource, pResMat, col, row, col, row);
             else
             {
                 if (bDouble.has_value())
@@ -9582,6 +9586,11 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
     SCSIZE nColumns = 0;
     SCSIZE nRows = 0;
     std::vector<ScMatrixRef> aResMatrix;
+    // A function argument takes one cell, and a stack of functions takes its own size. When an
+    // argument is a function, the result is a grid of functions, and the other arguments give the
+    // values of the cells without a function.
+    std::vector<FormulaCallableRef> aArgumentCallables;
+    bool bHasCallable = false;
     while (nGlobalError == FormulaError::NONE && nParamCount-- > 0)
     {
         if (IsMissing())
@@ -9590,18 +9599,35 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
             return;
         }
 
-        ScMatrixRef pRefMatrix = GetMatrix();
-        if (!pRefMatrix)
+        FormulaCallableRef pCallable;
+        ScMatrixRef pRefMatrix;
+        SCSIZE nC = 1;
+        SCSIZE nR = 1;
+        if (GetStackType() == svCallable)
         {
-            PushIllegalParameter();
-            return;
+            pCallable = GetCallable();
+            if (auto pArray = dynamic_cast<const ScCallableArray*>(pCallable.get()))
+            {
+                nC = pArray->GetColumns();
+                nR = pArray->GetRows();
+            }
+            bHasCallable = true;
+        }
+        else
+        {
+            pRefMatrix = GetMatrix();
+            if (!pRefMatrix)
+            {
+                PushIllegalParameter();
+                return;
+            }
+            pRefMatrix->GetDimensions(nC, nR);
         }
 
-        SCSIZE nC = 0, nR = 0;
-        pRefMatrix->GetDimensions(nC, nR);
         nColumns = bHorizontal ? nColumns + nC : std::max(nColumns, nC);
         nRows = bHorizontal ? std::max(nRows , nR) : nRows + nR;
         aResMatrix.emplace_back(pRefMatrix);
+        aArgumentCallables.push_back(pCallable);
     }
 
     // No result
@@ -9618,11 +9644,40 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
         return;
     }
 
-    SCSIZE nCount = 0;
-    for (const ScMatrixRef& rMatrix : aResMatrix)
+    std::vector<FormulaCallableRef> aCallables(bHasCallable ? nColumns * nRows : 0);
+    auto aCopyCell =
+        [&](size_t nArgument, SCSIZE nSourceColumn, SCSIZE nSourceRow, SCSIZE nColumn, SCSIZE nRow)
     {
-        SCSIZE nC = 0, nR = 0;
-        rMatrix->GetDimensions(nC, nR);
+        const FormulaCallableRef& pCallable = aArgumentCallables[nArgument];
+        if (!pCallable)
+        {
+            FillMatrixCell(aResMatrix[nArgument], pResMat, nSourceColumn, nSourceRow, nColumn,
+                           nRow);
+            return;
+        }
+        if (auto pArray = dynamic_cast<const ScCallableArray*>(pCallable.get()))
+        {
+            aCallables[nRow * nColumns + nColumn] = pArray->GetCallable(nSourceColumn, nSourceRow);
+            if (!aCallables[nRow * nColumns + nColumn])
+                FillMatrixCell(pArray->GetValues(), pResMat, nSourceColumn, nSourceRow, nColumn,
+                               nRow);
+        }
+        else
+            aCallables[nRow * nColumns + nColumn] = pCallable;
+    };
+
+    SCSIZE nCount = 0;
+    for (size_t nArgument = 0; nArgument < aResMatrix.size(); ++nArgument)
+    {
+        SCSIZE nC = 1, nR = 1;
+        if (aResMatrix[nArgument])
+            aResMatrix[nArgument]->GetDimensions(nC, nR);
+        else if (auto pArray
+                 = dynamic_cast<const ScCallableArray*>(aArgumentCallables[nArgument].get()))
+        {
+            nC = pArray->GetColumns();
+            nR = pArray->GetRows();
+        }
         if (bHorizontal)
         {
             for (SCSIZE col = 0; col < nC; ++col)
@@ -9630,7 +9685,7 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
                 for (SCSIZE row = 0; row < nRows; ++row)
                 {
                     if (row < nR)
-                        lcl_FillCell(rMatrix, pResMat, col, row, nCount, row);
+                        aCopyCell(nArgument, col, row, nCount, row);
                     else
                         pResMat->PutError(FormulaError::NotAvailable, nCount, row);
                 }
@@ -9644,7 +9699,7 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
                 for (SCSIZE col = 0; col < nColumns; ++col)
                 {
                     if (col < nC)
-                        lcl_FillCell(rMatrix, pResMat, col, row, col, nCount);
+                        aCopyCell(nArgument, col, row, col, nCount);
                     else
                         pResMat->PutError(FormulaError::NotAvailable, col, nCount);
                 }
@@ -9653,7 +9708,10 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
         }
     }
 
-    PushMatrix(pResMat);
+    if (bHasCallable)
+        PushCallable(new ScCallableArray(nColumns, nRows, std::move(aCallables), pResMat));
+    else
+        PushMatrix(pResMat);
 }
 
 void ScInterpreter::ScTake()
@@ -10143,9 +10201,9 @@ void ScInterpreter::ScToColOrRow(bool bCol)
     for (SCSIZE iPos = 0; iPos < aResPos.size(); ++iPos)
     {
         if (bCol)
-            lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, 0, iPos);
+            FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, 0, iPos);
         else
-            lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, iPos, 0);
+            FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, iPos, 0);
     }
 
     PushMatrix(pResMat);
@@ -10599,14 +10657,14 @@ void ScInterpreter::ScUnique()
         {
             for (SCSIZE col = 0; col < nsC; col++)
             {
-                lcl_FillCell(pMatSource, pResMat, col, aResPos[iPos].first, col, iPos);
+                FillMatrixCell(pMatSource, pResMat, col, aResPos[iPos].first, col, iPos);
             }
         }
         else
         {
             for (SCSIZE row = 0; row < nsR; row++)
             {
-                lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, row, iPos, row);
+                FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, row, iPos, row);
             }
         }
     }
@@ -11303,6 +11361,12 @@ void ScInterpreter::ScCall( FormulaCallableRef pCallable, const std::vector<Form
         aInt.SetLinkManager(&aNewLinkMgr);
 
         formula::StackVar aResultType = aInt.Interpret();
+
+        // A volatile function in the body makes the calling formula volatile from now on, as a
+        // volatile macro does.
+        if (aInt.GetVolatileType() != NOT_VOLATILE && meVolatileType == NOT_VOLATILE)
+            meVolatileType = VOLATILE_MACRO;
+
         formula::FormulaConstTokenRef xLambdaResult( aInt.GetResultToken() );
 
         if (aResultType == formula::svMatrixCell)
@@ -11712,7 +11776,7 @@ void ScInterpreter::ScWrapColsOrRows(bool bCols)
             SCSIZE nR = bCols ? row : col;
             if (iPos < aResPos.size())
             {
-                lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, nC, nR);
+                FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, nC, nR);
                 ++iPos;
             }
             else if (bDouble.has_value())

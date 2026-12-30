@@ -231,7 +231,12 @@ bool SalLayoutGlyphsImpl::IsValid() const
     return true;
 }
 
-void SalLayoutGlyphsCache::clear() { mCachedGlyphs.clear(); }
+void SalLayoutGlyphsCache::clear()
+{
+    mCachedGlyphs.clear();
+    mLastSubstringKey.reset();
+    mLastTemporaryKey.reset();
+}
 
 SalLayoutGlyphsCache* SalLayoutGlyphsCache::self()
 {
@@ -406,7 +411,9 @@ const SalLayoutGlyphs* SalLayoutGlyphsCache::GetLayoutGlyphs(
                 resetLastSubstringKey = false;
             }
         }
-        if (itWhole != mCachedGlyphs.end() && itWhole->second.IsValid())
+        // A substring on its own can get another fallback font than the entire string.
+        if (itWhole != mCachedGlyphs.end() && itWhole->second.IsValid()
+            && itWhole->second.Impl(1) == nullptr)
         {
             mLastSubstringKey.reset();
             mLastTemporaryGlyphs

@@ -69,8 +69,8 @@ namespace {
                     while(nPos < nLen)
                     {
                         const sal_Int32 nInitPos(nPos);
-                        copyToLimiter(rClassList, u' ', nPos, aToken, nLen);
-                        skip_char(rClassList, u' ', nPos, nLen);
+                        nPos += copyToLimiter(rClassList.subView(nPos), u' ', aToken);
+                        nPos += skip_char(rClassList.subView(nPos), u' ');
                         const OUString aPart(o3tl::trim(aToken));
                         aToken.setLength(0);
 

@@ -10,6 +10,7 @@
 #include "sdmodeltestbase.hxx"
 
 #include <com/sun/star/beans/XPropertySet.hpp>
+#include <com/sun/star/drawing/EnhancedCustomShapeAdjustmentValue.hpp>
 #include <com/sun/star/drawing/FillStyle.hpp>
 #include <com/sun/star/drawing/LineStyle.hpp>
 #include <com/sun/star/drawing/TextFitToSizeType.hpp>
@@ -2963,6 +2964,129 @@ CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testFixedHeightTextShrinksBeforeItGro
     CPPUNIT_ASSERT(xOne.is());
     CPPUNIT_ASSERT(xTwo.is());
     CPPUNIT_ASSERT_EQUAL(xOne->getPosition().Y, xTwo->getPosition().Y);
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testNegativeStartAngleIsTheSameOnTheTurn)
+{
+    // Phased_Process states its arcs from -135 to -45 degrees, and the preset pins an angle below
+    // 0 to 0: the arcs go from 225 to 315
+    createSdImpressDoc("pptx/smartart-negative-start-angle.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    std::vector<uno::Reference<drawing::XShape>> aArcs;
+    collectShapesWithGeometry(xDiagram, u"ooxml-blockArc"_ustr, aArcs);
+    CPPUNIT_ASSERT(!aArcs.empty());
+    for (const auto& xArc : aArcs)
+    {
+        uno::Reference<beans::XPropertySet> xProperties(xArc, uno::UNO_QUERY);
+        comphelper::SequenceAsHashMap aGeometry(
+            xProperties->getPropertyValue(u"CustomShapeGeometry"_ustr));
+        uno::Sequence<drawing::EnhancedCustomShapeAdjustmentValue> aAdjustments;
+        aGeometry[u"AdjustmentValues"_ustr] >>= aAdjustments;
+        CPPUNIT_ASSERT(aAdjustments.getLength() >= 2);
+        sal_Int32 nStart(0), nEnd(0);
+        aAdjustments[0].Value >>= nStart;
+        aAdjustments[1].Value >>= nEnd;
+        CPPUNIT_ASSERT_EQUAL(sal_Int32(225 * 60000), nStart);
+        CPPUNIT_ASSERT_EQUAL(sal_Int32(315 * 60000), nEnd);
+    }
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testNodeSizeByPointTypeShrinksWithTheRow)
+{
+    // the row states its nodes "w for ch ptType node refType h fact 0.2" and "h ... fact 0.8",
+    // five of them and four arcs are too wide for it, so the nodes shrink and keep their ratio
+    createSdImpressDoc("pptx/smartart-node-size-by-point-type.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xNode(findChildShapeByText(xDiagram, u"1"_ustr));
+    CPPUNIT_ASSERT(xNode.is());
+    const awt::Size aNode(xNode->getSize());
+    CPPUNIT_ASSERT_DOUBLES_EQUAL(4.0 * aNode.Width, double(aNode.Height), 4.0);
+    CPPUNIT_ASSERT_LESS(0.8 * xDiagram->getSize().Height, double(aNode.Height));
+}
+
+// the shapes of a Diagram drawn with the given geometry, by their drawn boxes
+static std::vector<tools::Rectangle> drawnBoxesOf(const uno::Reference<drawing::XShape>& xDiagram,
+                                                  const OUString& rGeometry)
+{
+    std::vector<uno::Reference<drawing::XShape>> aShapes;
+    collectShapesWithGeometry(xDiagram, rGeometry, aShapes);
+    std::vector<tools::Rectangle> aBoxes;
+    for (const auto& xShape : aShapes)
+        aBoxes.push_back(SdrObject::getSdrObjectFromXShape(xShape)->GetSnapRect());
+    return aBoxes;
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testRingOfThreeStandsInItsWideFrame)
+{
+    // the connectors between the three nodes stand inside the ring, so the ring reaches down
+    // only half way below its middle and fills the height of the frame from its top
+    createSdImpressDoc("pptx/smartart-ring-of-three-in-a-wide-frame.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    const tools::Rectangle aFrame(drawnBoxesOf(xDiagram, u"ooxml-rect"_ustr).at(0));
+    const std::vector<tools::Rectangle> aNodes(drawnBoxesOf(xDiagram, u"ooxml-ellipse"_ustr));
+    CPPUNIT_ASSERT_EQUAL(size_t(3), aNodes.size());
+    for (const tools::Rectangle& rNode : aNodes)
+    {
+        CPPUNIT_ASSERT_GREATEREQUAL(aFrame.Top() - 10, rNode.Top());
+        CPPUNIT_ASSERT_LESSEQUAL(aFrame.Bottom() + 10, rNode.Bottom());
+    }
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testRingOfTwoWithRadialEnds)
+{
+    // two nodes on a line across the frame stand apart as far as the frame lets them, and the
+    // arrows with radial ends run between where the nodes cross the ring, above and below
+    createSdImpressDoc("pptx/smartart-ring-of-two-radial-ends.pptx");
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    const tools::Rectangle aFrame(drawnBoxesOf(xDiagram, u"ooxml-rect"_ustr).at(0));
+    const std::vector<tools::Rectangle> aNodes(drawnBoxesOf(xDiagram, u"ooxml-ellipse"_ustr));
+    CPPUNIT_ASSERT_EQUAL(size_t(2), aNodes.size());
+    CPPUNIT_ASSERT_LESS(tools::Long(20),
+                        std::abs(std::min(aNodes[0].Left(), aNodes[1].Left()) - aFrame.Left()));
+    CPPUNIT_ASSERT_LESS(tools::Long(20),
+                        std::abs(std::max(aNodes[0].Right(), aNodes[1].Right()) - aFrame.Right()));
+    const std::vector<tools::Rectangle> aArrows(drawnBoxesOf(xDiagram, u"ooxml-rightArrow"_ustr));
+    CPPUNIT_ASSERT_EQUAL(size_t(2), aArrows.size());
+    // the drawing has their middles 0.97 of the frame's height apart
+    CPPUNIT_ASSERT_GREATER(tools::Long(0.9 * aFrame.GetHeight()),
+                           std::abs(aArrows[0].Center().Y() - aArrows[1].Center().Y()));
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testCurvedTransitionIsNotCentred)
+{
+    // the curved connector between the two composites is drawn as an arrow that reaches below
+    // the frame; it is no node, so the nodes stand where the layout puts them, 0.15 of the
+    // frame's height from its top
+    createSdImpressDoc("pptx/smartart-curved-transition-not-centred.pptx");
+    SdrObject* pDiagram(SdrObject::getSdrObjectFromXShape(getShapeFromPage(0, 0)));
+    CPPUNIT_ASSERT(nullptr != pDiagram);
+    pDiagram->getDiagramHelper()->reLayout();
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    const tools::Rectangle aFrame(drawnBoxesOf(xDiagram, u"ooxml-rect"_ustr).at(0));
+    uno::Reference<drawing::XShape> xTwo(findChildShapeByText(xDiagram, u"Two"_ustr));
+    CPPUNIT_ASSERT(xTwo.is());
+    const tools::Long nTop(SdrObject::getSdrObjectFromXShape(xTwo)->GetSnapRect().Top());
+    CPPUNIT_ASSERT_LESS(tools::Long(20),
+                        std::abs(nTop - aFrame.Top() - tools::Long(0.15 * aFrame.GetHeight())));
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTestSmartArt, testElbowStartsUnderTheShapeOfTheNode)
+{
+    // the root's cell holds its text 0.9 of the cell high and a title that hangs below it, the
+    // elbows down to the children start right under the text and not under the title
+    createSdImpressDoc("pptx/smartart-elbow-from-the-shape-of-the-node.pptx");
+    SdrObject* pDiagram(SdrObject::getSdrObjectFromXShape(getShapeFromPage(0, 0)));
+    CPPUNIT_ASSERT(nullptr != pDiagram);
+    pDiagram->getDiagramHelper()->reLayout();
+    uno::Reference<drawing::XShape> xDiagram(getShapeFromPage(0, 0), uno::UNO_QUERY);
+    uno::Reference<drawing::XShape> xRoot(findChildShapeByText(xDiagram, u"One"_ustr));
+    CPPUNIT_ASSERT(xRoot.is());
+    const tools::Long nRootBottom(SdrObject::getSdrObjectFromXShape(xRoot)->GetSnapRect().Bottom());
+    const std::vector<tools::Rectangle> aElbows(
+        drawnBoxesOf(xDiagram, u"ooxml-bentConnector3"_ustr));
+    CPPUNIT_ASSERT_EQUAL(size_t(3), aElbows.size());
+    for (const tools::Rectangle& rElbow : aElbows)
+        CPPUNIT_ASSERT_LESS(tools::Long(20), std::abs(rElbow.Top() - nRootBottom));
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();

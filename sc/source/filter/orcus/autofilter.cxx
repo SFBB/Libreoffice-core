@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <stdexcept>
 
 namespace os = orcus::spreadsheet;
 
@@ -274,9 +275,11 @@ ScOrcusAutoFilter::~ScOrcusAutoFilter() = default;
 
 os::iface::import_auto_filter_node* ScOrcusAutoFilter::start_node(os::auto_filter_node_op_t op)
 {
-    ScDBData& rData = *mxData;
-    auto func = [&rData](std::vector<ScQueryEntry> aEntries, bool bHasRegex)
+    auto func = [this](std::vector<ScQueryEntry> aEntries, bool bHasRegex)
     {
+        if (!mxData)
+            throw std::runtime_error("auto filter has no database range");
+
         ScQueryParam aParam;
 
         if (bHasRegex)
@@ -285,7 +288,7 @@ os::iface::import_auto_filter_node* ScOrcusAutoFilter::start_node(os::auto_filte
         for (auto& rEntry : aEntries)
             aParam.AppendEntry() = std::move(rEntry);
 
-        rData.SetQueryParam(aParam);
+        mxData->SetQueryParam(aParam);
     };
 
     maNode.reset(mnCol1, mnCol2, toQueryConnect(op), std::move(func));
@@ -294,6 +297,9 @@ os::iface::import_auto_filter_node* ScOrcusAutoFilter::start_node(os::auto_filte
 
 void ScOrcusAutoFilter::commit()
 {
+    if (!mxData)
+        throw std::runtime_error("auto filter has no database range");
+
     auto& rDoc = mrDoc.getDoc();
     rDoc.SetAnonymousDBData(mnTab, std::move(mxData));
 

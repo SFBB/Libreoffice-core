@@ -573,6 +573,12 @@ DECLARE_OOXMLEXPORT_TEST(testMathOperatorWithoutOperand, "math-operator-without-
     CHECK_FORMULA(u"x-4"_ustr, getFormula(getRun(getParagraph(7), 1)));
 }
 
+DECLARE_OOXMLEXPORT_TEST(testMathOperatorNameAsText, "math-operator-name-as-text.docx")
+{
+    CHECK_FORMULA(u"\"MAJ\" = x"_ustr, getFormula(getRun(getParagraph(1), 1)));
+    CHECK_FORMULA(u"\"sum\" = x"_ustr, getFormula(getRun(getParagraph(2), 1)));
+}
+
 DECLARE_OOXMLEXPORT_TEST(testMathLim, "math-lim.docx")
 {
     CHECK_FORMULA(u"lim from {x \u2192 1} {x}"_ustr, getFormula(getRun(getParagraph(1), 1)));
@@ -638,6 +644,17 @@ DECLARE_OOXMLEXPORT_TEST(testMathNary, "math-nary.docx")
                   getFormula(getRun(getParagraph(1), 1)));
     CHECK_FORMULA( u"prod from {a} {b}"_ustr, getFormula( getRun( getParagraph( 1 ), 2 )));
     CHECK_FORMULA( u"sum to {2} {x}"_ustr, getFormula( getRun( getParagraph( 1 ), 3 )));
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testMathArabicSum)
+{
+    // The validator counts a character outside the BMP as two, and ST_Char allows one
+    skipValidation();
+
+    createSwDoc("math-arabic-sum.fodt");
+    save(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+    assertXPath(pXmlDoc, "//m:nary/m:naryPr/m:chr", "val", u"\U0001EEF0");
 }
 
 DECLARE_OOXMLEXPORT_TEST(testMathOverbraceUnderbrace, "math-overbrace_underbrace.docx")

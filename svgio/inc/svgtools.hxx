@@ -27,6 +27,8 @@
 #include "SvgNumber.hxx"
 
 #include <memory>
+#include <concepts>
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
@@ -96,17 +98,33 @@ namespace svgio::svgreader
             basegfx::B2DHomMatrix createMapping(const basegfx::B2DRange& rTarget, const basegfx::B2DRange& rSource) const;
         };
 
-        void skip_char(std::u16string_view rCandidate, sal_Unicode aChar, sal_Int32& nPos, const sal_Int32 nLen);
-        void skip_char(std::u16string_view rCandidate, sal_Unicode aCharA, sal_Unicode nCharB, sal_Int32& nPos, const sal_Int32 nLen);
-        void copySign(std::u16string_view rCandidate, sal_Int32& nPos, OUStringBuffer& rTarget, const sal_Int32 nLen);
-        void copyNumber(std::u16string_view rCandidate, sal_Int32& nPos, OUStringBuffer& rTarget, const sal_Int32 nLen);
-        void copyHex(std::u16string_view rCandidate, sal_Int32& nPos, OUStringBuffer& rTarget, const sal_Int32 nLen);
-        void copyString(std::u16string_view rCandidate, sal_Int32& nPos, OUStringBuffer& rTarget, const sal_Int32 nLen);
-        void copyToLimiter(std::u16string_view rCandidate, sal_Unicode aLimiter, sal_Int32& nPos, OUStringBuffer& rTarget, const sal_Int32 nLen);
-        bool readNumber(std::u16string_view rCandidate, sal_Int32& nPos, double& fNum, const sal_Int32 nLen);
-        SvgUnit readUnit(std::u16string_view rCandidate, sal_Int32& nPos, const sal_Int32 nLen);
-        bool readNumberAndUnit(std::u16string_view rCandidate, sal_Int32& nPos, SvgNumber& aNum, const sal_Int32 nLen);
-        bool readAngle(std::u16string_view rCandidate, sal_Int32& nPos, double& fAngle, const sal_Int32 nLen);
+        template <typename T>
+        concept SkippableChar = std::same_as<T, char> || std::same_as<T, sal_Unicode>;
+
+        /// Returns the number of leading characters of aCandidate that equal any of aChars
+        template <SkippableChar... Chars>
+            requires(sizeof...(Chars) > 0)
+        [[nodiscard]] std::size_t skip_char(std::u16string_view aCandidate, Chars... aChars)
+        {
+            std::size_t nCount = 0;
+            while (nCount < aCandidate.size() && ((aCandidate[nCount] == aChars) || ...))
+                ++nCount;
+            return nCount;
+        }
+
+        // These append the leading part of aCandidate to rTarget, and return its length
+        [[nodiscard]] std::size_t copySign(std::u16string_view aCandidate, OUStringBuffer& rTarget);
+        [[nodiscard]] std::size_t copyNumber(std::u16string_view aCandidate,
+                                             OUStringBuffer& rTarget);
+        [[nodiscard]] std::size_t copyHex(std::u16string_view aCandidate, OUStringBuffer& rTarget);
+        [[nodiscard]] std::size_t copyString(std::u16string_view aCandidate,
+                                             OUStringBuffer& rTarget);
+        [[nodiscard]] std::size_t copyToLimiter(std::u16string_view aCandidate,
+                                                sal_Unicode nLimiter, OUStringBuffer& rTarget);
+        bool readNumber(std::u16string_view rCandidate, sal_Int32& nPos, double& fNum);
+        SvgUnit readUnit(std::u16string_view rCandidate, sal_Int32& nPos);
+        bool readNumberAndUnit(std::u16string_view rCandidate, sal_Int32& nPos, SvgNumber& aNum);
+        bool readAngle(std::u16string_view rCandidate, sal_Int32& nPos, double& fAngle);
         bool match_colorKeyword(basegfx::BColor& rColor, const OUString& rName);
         bool read_color(const OUString& rCandidate, basegfx::BColor& rColor, SvgNumber& rOpacity);
         basegfx::B2DRange readViewBox(std::u16string_view rCandidate, InfoProvider const & rInfoProvider);

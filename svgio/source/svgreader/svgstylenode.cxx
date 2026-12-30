@@ -122,8 +122,8 @@ namespace svgio::svgreader
             while(nPos < nLen)
             {
                 const sal_Int32 nInitPos(nPos);
-                copyToLimiter(aSelectors, u',', nPos, aToken, nLen);
-                skip_char(aSelectors, u' ', u',', nPos, nLen);
+                nPos += copyToLimiter(aSelectors.substr(nPos), u',', aToken);
+                nPos += skip_char(aSelectors.substr(nPos), u' ', u',');
 
                 const OUString aSingleName(o3tl::trim(aToken));
                 aToken.setLength(0);
@@ -168,9 +168,9 @@ namespace svgio::svgreader
             {
                 // read the full selectors (may be multiple, comma-separated)
                 const sal_Int32 nInitPos(nPos);
-                skip_char(aSelectorsAndContent, u' ', nPos, nLen);
-                copyToLimiter(aSelectorsAndContent, u'{', nPos, aToken, nLen);
-                skip_char(aSelectorsAndContent, u' ', u'{', nPos, nLen);
+                nPos += skip_char(aSelectorsAndContent.substr(nPos), u' ');
+                nPos += copyToLimiter(aSelectorsAndContent.substr(nPos), u'{', aToken);
+                nPos += skip_char(aSelectorsAndContent.substr(nPos), u' ', u'{');
 
                 const OUString aSelectors(o3tl::trim(aToken));
                 aToken.setLength(0);
@@ -179,8 +179,8 @@ namespace svgio::svgreader
                 if(!aSelectors.isEmpty() && nPos < nLen)
                 {
                     // isolate content as text, embraced by '{' and '}'
-                    copyToLimiter(aSelectorsAndContent, u'}', nPos, aToken, nLen);
-                    skip_char(aSelectorsAndContent, u' ', u'}', nPos, nLen);
+                    nPos += copyToLimiter(aSelectorsAndContent.substr(nPos), u'}', aToken);
+                    nPos += skip_char(aSelectorsAndContent.substr(nPos), u' ', u'}');
 
                     aContent = o3tl::trim(aToken);
                     aToken.setLength(0);

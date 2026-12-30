@@ -1890,7 +1890,7 @@ bool PDFWriterImpl::emitType3Font(const vcl::font::PhysicalFontFace* pFace,
             appendDouble(pWidths[i] * fScale, aContents);
             aContents.append(" 0 d0\n");
 
-            const auto& rGlyph = rSubset.m_aMapping.find(pGlyphIds[i])->second;
+            const auto& rGlyph = rSubset.m_aMapping.at(pGlyphIds[i]);
             const auto& rLayers = rGlyph.getColorLayers();
             for (const auto& rLayer : rLayers)
             {
@@ -10146,9 +10146,8 @@ void PDFWriterImpl::intersectClipRegion( const basegfx::B2DPolyPolygon& rRegion 
 
     if( m_aGraphicsStack.front().m_bClipRegion )
     {
-        basegfx::B2DPolyPolygon aOld( basegfx::utils::prepareForPolygonOperation( m_aGraphicsStack.front().m_aClipRegion ) );
-        aRegion = basegfx::utils::prepareForPolygonOperation( aRegion );
-        m_aGraphicsStack.front().m_aClipRegion = basegfx::utils::solvePolygonOperationAnd( aOld, aRegion );
+        m_aGraphicsStack.front().m_aClipRegion = basegfx::utils::solvePolygonOperationAnd(
+            m_aGraphicsStack.front().m_aClipRegion, aRegion );
     }
     else
     {

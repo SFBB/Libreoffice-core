@@ -35,6 +35,8 @@
 #include <functional>
 #include <algorithm>
 #include <optional>
+#include <mutex>
+#include <unordered_map>
 #include <set>
 #include <utility>
 #include <vector>
@@ -226,6 +228,8 @@ void gatherDecidedConstraints(const SmartArtDiagram& rDgm, const LayoutAtom& rAt
 
 static void gatherLayoutNodes(const LayoutAtom& rAtom,
                               std::map<OUString, const LayoutNode*>& rOut);
+static const std::map<OUString, const LayoutNode*>&
+layoutNodesBelow(const SmartArtDiagram& rDgm, const LayoutAtom& rAtom);
 
 namespace
 {
@@ -1852,6 +1856,8 @@ static void setUpTextEngine(EditEngine& rEngine, const std::vector<OUString>& rP
                             const std::vector<sal_Int32>& rLevelOfParagraph,
                             const SpaceAfterParts& rSpaceAfter = SpaceAfterParts(0.35, 0.15))
 {
+    // text and attributes first, the engine lays it out once at the end
+    rEngine.SetUpdateLayout(false);
     // an Aptos line is a bit higher than the line of the stand-in, the proportional spacing
     // brings it up to that; an Arial line is its own, the space after a paragraph a part of it
     const sal_uInt16 nLineSpacingPercent(103);
@@ -1926,11 +1932,68 @@ static void setUpTextEngine(EditEngine& rEngine, const std::vector<OUString>& rP
         }
         rEngine.SetParaAttribs(nParagraph, aOwn);
     }
+    rEngine.SetUpdateLayout(true);
 }
 
 // The height the paragraphs rParagraphs take as the Diagram's text at fFontPt points of the font
 // rFontName in a box nWidthEmu wide, in EMU, each paragraph at its own size from rFontOfParagraph
 // and with the space after its level from rLevelOfParagraph and rSpaceAfter where given.
+namespace
+{
+// The fit measures the same texts at the same fonts again on every pass. A measure depends on
+// its input alone, so we keep what was measured by the whole input, and start over when the
+// store gets large.
+class MeasuredTexts
+{
+    std::mutex maMutex;
+    std::unordered_map<OUString, sal_Int64> maMeasured;
+
+public:
+    static OUString keyOf(char cKind, const std::vector<OUString>& rParagraphs, sal_Int64 nWidthEmu,
+                          double fFontPt, std::u16string_view rFontName,
+                          const std::vector<double>& rFontOfParagraph,
+                          const std::vector<sal_Int32>& rLevelOfParagraph,
+                          const SpaceAfterParts& rSpaceAfter)
+    {
+        OUStringBuffer aKey;
+        aKey.append(OUStringChar(cKind) + OUString::number(nWidthEmu) + "|"
+                    + OUString::number(fFontPt) + "|" + rFontName + "|"
+                    + OUString::number(rSpaceAfter.first) + "|"
+                    + OUString::number(rSpaceAfter.second));
+        for (size_t n = 0; n < rParagraphs.size(); ++n)
+            aKey.append(
+                "\n"
+                + OUString::number(n < rFontOfParagraph.size() ? rFontOfParagraph[n] : 0.0) + "|"
+                + OUString::number(n < rLevelOfParagraph.size() ? rLevelOfParagraph[n] : 0) + "|"
+                + rParagraphs[n]);
+        return aKey.makeStringAndClear();
+    }
+
+    std::optional<sal_Int64> find(const OUString& rKey)
+    {
+        std::scoped_lock aGuard(maMutex);
+        const auto aFound = maMeasured.find(rKey);
+        if (aFound == maMeasured.end())
+            return std::nullopt;
+        return aFound->second;
+    }
+
+    void keep(const OUString& rKey, sal_Int64 nMeasured)
+    {
+        std::scoped_lock aGuard(maMutex);
+        if (maMeasured.size() > 20000)
+            maMeasured.clear();
+        maMeasured[rKey] = nMeasured;
+    }
+};
+
+MeasuredTexts& measuredTexts()
+{
+    static MeasuredTexts aMeasured;
+    return aMeasured;
+}
+}
+
 static sal_Int64 measureTextHeight(const std::vector<OUString>& rParagraphs, sal_Int64 nWidthEmu,
                                    double fFontPt, std::u16string_view rFontName,
                                    const std::vector<double>& rFontOfParagraph = {},
@@ -1940,6 +2003,10 @@ static sal_Int64 measureTextHeight(const std::vector<OUString>& rParagraphs, sal
 {
     if (rParagraphs.empty() || nWidthEmu <= 0 || fFontPt <= 0.0)
         return 0;
+    const OUString aKey(MeasuredTexts::keyOf('h', rParagraphs, nWidthEmu, fFontPt, rFontName,
+                                             rFontOfParagraph, rLevelOfParagraph, rSpaceAfter));
+    if (const std::optional<sal_Int64> oMeasured = measuredTexts().find(aKey))
+        return *oMeasured;
     static rtl::Reference<SfxItemPool> xPool(EditEngine::CreatePool());
     ScopedVclPtrInstance<VirtualDevice> pDevice;
     pDevice->SetMapMode(MapMode(MapUnit::Map100thMM));
@@ -1947,7 +2014,9 @@ static sal_Int64 measureTextHeight(const std::vector<OUString>& rParagraphs, sal
     aEngine.SetRefDevice(pDevice.get());
     setUpTextEngine(aEngine, rParagraphs, nWidthEmu, fFontPt, rFontName, rFontOfParagraph,
                     rLevelOfParagraph, rSpaceAfter);
-    return static_cast<sal_Int64>(aEngine.GetTextHeight()) * 360;
+    const sal_Int64 nHeight(static_cast<sal_Int64>(aEngine.GetTextHeight()) * 360);
+    measuredTexts().keep(aKey, nHeight);
+    return nHeight;
 }
 
 // the parts of rShape's box (fWidth x fHeight) its preset keeps free of text: left, top,
@@ -2032,6 +2101,11 @@ static sal_Int64 measureWidestLine(const std::vector<OUString>& rParagraphs, dou
 {
     if (rParagraphs.empty() || fFontPt <= 0.0)
         return 0;
+    const OUString aKey(MeasuredTexts::keyOf('w', rParagraphs, 0, fFontPt, rFontName,
+                                             rFontOfParagraph, rLevelOfParagraph,
+                                             SpaceAfterParts(0.35, 0.15)));
+    if (const std::optional<sal_Int64> oMeasured = measuredTexts().find(aKey))
+        return *oMeasured;
     static rtl::Reference<SfxItemPool> xPool(EditEngine::CreatePool());
     ScopedVclPtrInstance<VirtualDevice> pDevice;
     pDevice->SetMapMode(MapMode(MapUnit::Map100thMM));
@@ -2039,7 +2113,10 @@ static sal_Int64 measureWidestLine(const std::vector<OUString>& rParagraphs, dou
     aEngine.SetRefDevice(pDevice.get());
     setUpTextEngine(aEngine, rParagraphs, sal_Int64(0x7fffffff) * 360, fFontPt, rFontName,
                     rFontOfParagraph, rLevelOfParagraph);
-    return static_cast<sal_Int64>(aEngine.CalcTextWidth() * 360 * textWidthPartFor(rFontName));
+    const sal_Int64 nWidth(
+        static_cast<sal_Int64>(aEngine.CalcTextWidth() * 360 * textWidthPartFor(rFontName)));
+    measuredTexts().keep(aKey, nWidth);
+    return nWidth;
 }
 
 // The width of the widest word of rParagraphs at fFontPt points, in EMU: the width a box has to
@@ -2236,9 +2313,11 @@ static OUString fontGroupOf(const SmartArtDiagram& rDgm,
 {
     if (pPart)
         *pPart = 1.0;
-    std::map<OUString, const LayoutNode*> aNodes;
-    if (rDgm.getLayout() && rDgm.getLayout()->getNode())
-        gatherLayoutNodes(*rDgm.getLayout()->getNode(), aNodes);
+    static const std::map<OUString, const LayoutNode*> aNoNodes;
+    const std::map<OUString, const LayoutNode*>& aNodes(
+        rDgm.getLayout() && rDgm.getLayout()->getNode()
+            ? layoutNodesBelow(rDgm, *rDgm.getLayout()->getNode())
+            : aNoNodes);
     OUString aFollow(rName);
     for (int nStep = 0; nStep < 6; ++nStep)
     {
@@ -2340,8 +2419,8 @@ static std::map<OUString, double> fontAtMostAsOf(const SmartArtDiagram& rDgm,
     std::map<OUString, double> aNames;
     if (!rDgm.getLayout() || !rDgm.getLayout()->getNode() || !rDgm.getData())
         return aNames;
-    std::map<OUString, const LayoutNode*> aNodes;
-    gatherLayoutNodes(*rDgm.getLayout()->getNode(), aNodes);
+    const std::map<OUString, const LayoutNode*>& aNodes(
+        layoutNodesBelow(rDgm, *rDgm.getLayout()->getNode()));
     // the point a layout node is laid out for, where it is one; the choices of a node laid out
     // for several are all walked
     const auto aPointOf = [&rDgm](const LayoutNode& rNode) {
@@ -2859,8 +2938,8 @@ static std::vector<OUString> textParagraphsOf(const SmartArtDiagram& rDgm, const
                 break;
         }
         {
-            std::map<OUString, const LayoutNode*> aNodes;
-            gatherLayoutNodes(*rDgm.getLayout()->getNode(), aNodes);
+            const std::map<OUString, const LayoutNode*>& aNodes(
+                layoutNodesBelow(rDgm, *rDgm.getLayout()->getNode()));
             const auto aNode
                 = aNodes.find(rEntry.first->getPresentation().msPresentationLayoutName);
             if (aNode != aNodes.end() && aNode->second)
@@ -3125,8 +3204,8 @@ static std::vector<sal_Int32> textParagraphLevelsOf(const SmartArtDiagram& rDgm,
             // 1; without it they count from the shallowest node shown, Numbered_List's
             // descendants all at level 0 in the drawing.
             {
-                std::map<OUString, const LayoutNode*> aNodes;
-                gatherLayoutNodes(*rDgm.getLayout()->getNode(), aNodes);
+                const std::map<OUString, const LayoutNode*>& aNodes(
+                    layoutNodesBelow(rDgm, *rDgm.getLayout()->getNode()));
                 const auto aNode
                     = aNodes.find(rEntry.first->getPresentation().msPresentationLayoutName);
                 if (aNode != aNodes.end() && aNode->second)
@@ -3179,6 +3258,20 @@ static void gatherLayoutNodes(const LayoutAtom& rAtom, std::map<OUString, const 
             rOut[pNode->getName()] = pNode;
         gatherLayoutNodes(*pChild, rOut);
     }
+}
+
+// the layout nodes below rAtom, gathered once in a layout of the Diagram: the layout tree stays
+// as it is while the Diagram is laid out
+static const std::map<OUString, const LayoutNode*>&
+layoutNodesBelow(const SmartArtDiagram& rDgm, const LayoutAtom& rAtom)
+{
+    auto& rKept(const_cast<SmartArtDiagram&>(rDgm).getLayoutNodesBelow());
+    const auto aKept = rKept.find(&rAtom);
+    if (aKept != rKept.end())
+        return aKept->second;
+    std::map<OUString, const LayoutNode*>& rNodes(rKept[&rAtom]);
+    gatherLayoutNodes(rAtom, rNodes);
+    return rNodes;
 }
 
 // The bounds a layout node states for its children, "op=lte" and "op=gte": no more than, no less
@@ -3523,8 +3616,8 @@ void CompositeAlg::layoutShapeChildren(const SmartArtDiagram& rDgm, AlgAtom& rAl
         // width, and the composite centres the two in its room. A text wider than its box or
         // higher than the composite tells the Diagram so, and the next pass is a point smaller.
         {
-            std::map<OUString, const LayoutNode*> aLayoutNodes;
-            gatherLayoutNodes(rAlg.getLayoutNode(), aLayoutNodes);
+            const std::map<OUString, const LayoutNode*>& aLayoutNodes(
+                layoutNodesBelow(rDgm, rAlg.getLayoutNode()));
             const auto aChildNode = aLayoutNodes.find(aCurrShape->getInternalName());
             auto aOwn = aProperties.find(aCurrShape->getInternalName());
             // A shape turned by a quarter keeps its text upright, so the text runs along the
@@ -3639,8 +3732,8 @@ void CompositeAlg::layoutShapeChildren(const SmartArtDiagram& rDgm, AlgAtom& rAl
         // child texts are 4939 wide beside their circles, not the rest of the row, and Vertical_
         // Circle_List's composite shrinks to its texts.
         {
-            std::map<OUString, const LayoutNode*> aLayoutNodes;
-            gatherLayoutNodes(rAlg.getLayoutNode(), aLayoutNodes);
+            const std::map<OUString, const LayoutNode*>& aLayoutNodes(
+                layoutNodesBelow(rDgm, rAlg.getLayoutNode()));
             const auto aChildNode = aLayoutNodes.find(aCurrShape->getInternalName());
             auto aOwn = aProperties.find(aCurrShape->getInternalName());
             if (aChildNode != aLayoutNodes.end() && aChildNode->second && aOwn != aProperties.end()
@@ -3682,8 +3775,8 @@ void CompositeAlg::layoutShapeChildren(const SmartArtDiagram& rDgm, AlgAtom& rAl
         // at 29, which is the drawing's 28.
         if (!oTextNeed)
         {
-            std::map<OUString, const LayoutNode*> aLayoutNodes;
-            gatherLayoutNodes(rAlg.getLayoutNode(), aLayoutNodes);
+            const std::map<OUString, const LayoutNode*>& aLayoutNodes(
+                layoutNodesBelow(rDgm, rAlg.getLayoutNode()));
             const auto aChildNode = aLayoutNodes.find(aCurrShape->getInternalName());
             const auto aOwn = aProperties.find(aCurrShape->getInternalName());
             if (aChildNode != aLayoutNodes.end() && aChildNode->second
@@ -3715,8 +3808,8 @@ void CompositeAlg::layoutShapeChildren(const SmartArtDiagram& rDgm, AlgAtom& rAl
         // it. The bound is read from the child's own constraints, the branch of a choose decided
         // by its point, and what it caps is what the children after it read.
         {
-            std::map<OUString, const LayoutNode*> aLayoutNodes;
-            gatherLayoutNodes(rAlg.getLayoutNode(), aLayoutNodes);
+            const std::map<OUString, const LayoutNode*>& aLayoutNodes(
+                layoutNodesBelow(rDgm, rAlg.getLayoutNode()));
             const auto aChildNode = aLayoutNodes.find(aCurrShape->getInternalName());
             const auto aOwn = aProperties.find(aCurrShape->getInternalName());
             if (aChildNode != aLayoutNodes.end() && aChildNode->second
@@ -4888,6 +4981,22 @@ void centreDrawnShapes(const SmartArtDiagram& rDgm, const ShapePtr& pRoot)
     sal_Int32 nRight(std::numeric_limits<sal_Int32>::min());
     sal_Int32 nBottom(std::numeric_limits<sal_Int32>::min());
     bool bAny(false);
+    // a transition whose layout node draws it with the connector algorithm is drawn by a
+    // connector, whichever shape the connector turned out as: a curved one in a row is a
+    // rightArrow in the box of the curve, Alternating_Flow's
+    std::map<const Shape*, rtl::Reference<svx::diagram::Point>> aPointOf;
+    for (const auto& rEntry : rDgm.getLayout()->getPresPointShapeMap())
+        if (rEntry.second)
+            aPointOf[rEntry.second.get()] = rEntry.first;
+    const auto& rNodes(layoutNodesBelow(rDgm, *rDgm.getLayout()->getNode()));
+    const auto aByConnector = [&](const ShapePtr& pChild) {
+        const auto aNode = rNodes.find(pChild->getInternalName());
+        const auto aPoint = aPointOf.find(pChild.get());
+        if (aNode == rNodes.end() || !aNode->second || aPoint == aPointOf.end())
+            return false;
+        const AlgAtom* pAlg(algorithmOf(rDgm, *aNode->second, aPoint->second));
+        return pAlg && pAlg->getType() == XML_conn;
+    };
     const auto aGather = [&](const ShapePtr& pShape, awt::Point aAt, auto& rSelf) -> void {
         for (const ShapePtr& pChild : pShape->getChildren())
         {
@@ -4904,7 +5013,8 @@ void centreDrawnShapes(const SmartArtDiagram& rDgm, const ShapePtr& pRoot)
                                     || pChild->getDataNodeType() == XML_parTrans)
                                    && (pChild->getSubType() == XML_conn
                                        || pChild->getSubType() == XML_circularArrow
-                                       || pChild->getSubType() == XML_leftCircularArrow))
+                                       || pChild->getSubType() == XML_leftCircularArrow
+                                       || aByConnector(pChild)))
                               && pChild->getSize().Width > 0 && pChild->getSize().Height > 0);
             if (bDrawn)
             {
@@ -9064,6 +9174,9 @@ struct UprightNode
     ShapePtr pCell;
     ShapePtr pBranch;
     awt::Size aCell;
+    // where the elbows down to the children start, as a part of the cell's height from its
+    // top: the bottom of the shape in the cell that shows the node, 1 for the cell's own bottom
+    double fElbowFrom = 1.0;
     std::vector<UprightNode> aChildren;
     std::vector<double> aOffsets;
     std::vector<std::pair<double, double>> aContour;
@@ -9108,6 +9221,41 @@ bool gatherUprightNodes(const SmartArtDiagram& rDgm, const ShapePtr& pBranch,
             return false;
         aNode.aCell = awt::Size(static_cast<sal_Int32>(fWidth), static_cast<sal_Int32>(fHeight));
         rKnown[rName] = aNode.aCell;
+        // the shape in the cell that shows the same node as the cell, Name_and_Title's rootText
+        // 0.9 of the cell high with the title hanging below it, is where the elbows start
+        if (const auto aCellPoint = rPoints.find(aNode.pCell.get()); aCellPoint != rPoints.end()
+            && aCellPoint->second.is() && aNode.pCell != pRow)
+        {
+            const auto aCellNode = rLayoutNodes.find(rName);
+            const OUString& rShown(
+                aCellPoint->second->getPresentation().msPresentationAssociationId);
+            std::vector<Constraint> aOwn;
+            if (aCellNode != rLayoutNodes.end() && aCellNode->second)
+                gatherDecidedConstraints(rDgm, *aCellNode->second, aCellPoint->second, aOwn);
+            for (const ShapePtr& pShows : aNode.pCell->getChildren())
+            {
+                const auto aShowsPoint = rPoints.find(pShows.get());
+                if (aShowsPoint == rPoints.end() || !aShowsPoint->second.is()
+                    || aShowsPoint->second->getPresentation().msPresentationAssociationId
+                           != rShown)
+                    continue;
+                double fTop(0.0), fPart(0.0);
+                for (const Constraint& rConstraint : aOwn)
+                {
+                    if (rConstraint.mnFor != XML_ch
+                        || rConstraint.msForName != pShows->getInternalName()
+                        || rConstraint.mnRefType != XML_h || !rConstraint.msRefForName.isEmpty())
+                        continue;
+                    if (rConstraint.mnType == XML_t)
+                        fTop = rConstraint.mfFactor;
+                    else if (rConstraint.mnType == XML_h)
+                        fPart = rConstraint.mfFactor;
+                }
+                if (fPart > 0.0 && fTop + fPart < 1.0)
+                    aNode.fElbowFrom = fTop + fPart;
+                break;
+            }
+        }
         bool bBranchHasNodes(false);
         if (aNode.pBranch)
             for (const ShapePtr& pBelow : aNode.pBranch->getChildren())
@@ -9262,7 +9410,10 @@ void placeUpright(SmartArtDiagram& rDgm, const UprightNode& rNode, double fMiddl
     // the connectors, one before each child: an elbow from the bottom middle of the cell to the
     // top middle of the child, at least a tenth of an inch wide where the two stand in line
     const sal_Int32 nCellMiddle(static_cast<sal_Int32>((fMiddle - fLeft) * fScale));
-    const sal_Int32 nGap(static_cast<sal_Int32>(fLevelGap * fScale));
+    // the elbow reaches up over the gap to the shape that shows the node, which may end above
+    // the cell's bottom
+    const sal_Int32 nGap(static_cast<sal_Int32>(
+        (fLevelGap + (1.0 - rNode.fElbowFrom) * rNode.aCell.Height) * fScale));
     size_t nChild(0);
     for (const ShapePtr& pChild : rNode.pBranch->getChildren())
     {
@@ -9496,9 +9647,16 @@ void AlgAtom::layoutShape(const SmartArtDiagram& rDgm, const ShapePtr& rShape, c
     // out where its constraints put it, so that the connector finds the place it is to join.
     if (mnType != XML_lin && mnType != XML_cycle && mnType != XML_snake)
     {
-        std::set<OUString> aConnectorEnds;
-        if (rDgm.getLayout() && rDgm.getLayout()->getNode())
-            gatherConnectorEnds(*rDgm.getLayout()->getNode(), aConnectorEnds);
+        // the same for the whole layout, so gathered once
+        std::optional<std::set<OUString>>& rKept(
+            const_cast<SmartArtDiagram&>(rDgm).getConnectorEnds());
+        if (!rKept)
+        {
+            rKept.emplace();
+            if (rDgm.getLayout() && rDgm.getLayout()->getNode())
+                gatherConnectorEnds(*rDgm.getLayout()->getNode(), *rKept);
+        }
+        const std::set<OUString>& aConnectorEnds(*rKept);
         std::erase_if(rShape->getChildren(), [&aConnectorEnds](const ShapePtr& aChild) {
             return aChild->getServiceName() == "com.sun.star.drawing.GroupShape"
                    && aChild->getChildren().empty()
@@ -10038,8 +10196,19 @@ void AlgAtom::layoutShape(const SmartArtDiagram& rDgm, const ShapePtr& rShape, c
             const double fStep(bWholeRing || nPlaces < 2
                                    ? static_cast<double>(nSpanAngle) / nPlaces
                                    : static_cast<double>(nSpanAngle) / (nPlaces - 1));
+            // a connector between two nodes stands inside the ring, so only the nodes reach out
+            std::vector<bool> aConnectorAt;
+            if (!bMiddleCounts)
+                for (const auto& rCycleChild : aCycleChildren)
+                    if (!aSpansTheCircle(rCycleChild))
+                        aConnectorAt.push_back(rCycleChild->getSubType() == XML_conn);
+            const bool bNodeOnRing(std::find(aConnectorAt.begin(), aConnectorAt.end(), false)
+                                   != aConnectorAt.end());
             for (sal_Int32 nPlace = 0; nPlace < nPlaces; ++nPlace)
             {
+                if (bNodeOnRing && nPlace < static_cast<sal_Int32>(aConnectorAt.size())
+                    && aConnectorAt[nPlace])
+                    continue;
                 const double fAt(basegfx::deg2rad(nPlace * fStep + nStartAngle));
                 fLeast = std::min(fLeast, sin(fAt));
                 fMost = std::max(fMost, sin(fAt));
@@ -10681,6 +10850,15 @@ void AlgAtom::layoutShape(const SmartArtDiagram& rDgm, const ShapePtr& rShape, c
                         nPlainHeight = static_cast<sal_Int32>(fWidth * fHeightOfWidth);
                         aChildSize = aLargestChild();
                         fRadius = fRingOfWidth * fWidth;
+                        // the sibSp is the least the nodes stand apart: two nodes on one line
+                        // across the side that settles their size move apart until the room is
+                        // full the other way too
+                        if (fReachY < 0.01 && fReachX > 0.01)
+                            fRadius = std::max(
+                                fRadius, (rShape->getSize().Width - aChildSize.Width) / fReachX);
+                        else if (fReachX < 0.01 && fReachY > 0.01)
+                            fRadius = std::max(
+                                fRadius, (rShape->getSize().Height - aChildSize.Height) / fReachY);
                         if (bBoxes)
                             fBoxRingSibling = fSiblingPart;
                     }
@@ -11230,6 +11408,61 @@ void AlgAtom::layoutShape(const SmartArtDiagram& rDgm, const ShapePtr& rShape, c
                             break;
                         }
                         nCurrRadius = nConnectorRadius;
+                        // with radial ends, begPts and endPts radial, the connector on a ring of
+                        // other nodes than boxes runs between where its two nodes cross the
+                        // ring, Basic_Cycle with two nodes: their chord is further out than the
+                        // one between the nodes' middles
+                        const AlgAtom* pConnectorAlg(nullptr);
+                        {
+                            const auto& rRingNodes(layoutNodesBelow(rDgm, mrLayoutNode));
+                            const auto aNode = rRingNodes.find(aCurrShape->getInternalName());
+                            rtl::Reference<svx::diagram::Point> xConnectorPoint;
+                            for (const auto& rEntry : rDgm.getLayout()->getPresPointShapeMap())
+                                if (rEntry.second == aCurrShape)
+                                {
+                                    xConnectorPoint = rEntry.first;
+                                    break;
+                                }
+                            if (aNode != rRingNodes.end() && aNode->second)
+                                pConnectorAlg
+                                    = algorithmOf(rDgm, *aNode->second, xConnectorPoint);
+                        }
+                        const auto aPointsOf = [pConnectorAlg](sal_Int32 nType) {
+                            const auto aFound = pConnectorAlg->getMap().find(nType);
+                            return aFound == pConnectorAlg->getMap().end() ? 0 : aFound->second;
+                        };
+                        const auto aRingNode = std::find_if(
+                            aCycleChildren.begin(), aCycleChildren.end(),
+                            [&aSpansTheCircle](const oox::drawingml::ShapePtr& rChild) {
+                                return rChild->getSubType() != XML_conn
+                                       && !aSpansTheCircle(rChild);
+                            });
+                        if (fBoxRingSibling <= 0.0 && pConnectorAlg
+                            && pConnectorAlg->getType() == XML_conn
+                            && aPointsOf(XML_begPts) == XML_radial
+                            && aPointsOf(XML_endPts) == XML_radial
+                            && aRingNode != aCycleChildren.end() && nRadius > 0)
+                        {
+                            const awt::Size aNode(aSizeOfChild((*aRingNode)->getInternalName(),
+                                                               nPlainWidth, nPlainHeight));
+                            const double fEdge(aEdgeAlong(*aRingNode, aNode, 0.0));
+                            // the turn from a node's middle to where it crosses the ring
+                            const double fCross(
+                                2.0 * std::asin(std::min(1.0, fEdge / (2.0 * nRadius))));
+                            const double fHalf(basegfx::deg2rad(std::abs(fStep)) - fCross);
+                            if (fHalf > 0.0)
+                            {
+                                nCurrRadius = static_cast<sal_Int32>(nRadius * cos(fHalf));
+                                if (!aPadsStated.count(aCurrShape->getInternalName()))
+                                {
+                                    aCurrSize.Width = static_cast<sal_Int32>(
+                                        2.0 * nRadius * sin(fHalf) * (1.0 - 0.47));
+                                    const_cast<SmartArtDiagram&>(rDgm)
+                                        .getLaidOutSideways()
+                                        .insert(aCurrShape.get());
+                                }
+                            }
+                        }
                     }
                     const awt::Point aCurrPos(
                         aArrowMiddle ? aArrowMiddle->Width - aCurrSize.Width / 2
@@ -14227,26 +14460,38 @@ void AlgAtom::layoutShape(const SmartArtDiagram& rDgm, const ShapePtr& rShape, c
                     std::optional<double> oAlongOfUnit;
                     std::optional<double> oAcrossOfUnit;
                     sal_Int32 nUnit(0);
-                    for (const Constraint& rConstraint : rConstraints)
+                    // or stated for every node by its point type, "w for ch ptType node refType h
+                    // fact 0.2" and "h ... fact 0.8": a statement by name comes first
+                    for (const bool bByName : { true, false })
                     {
-                        const bool bOwnAcross(rConstraint.mnRefType == nCrossType
-                                              && rConstraint.mnRefFor == XML_self
-                                              && rConstraint.msRefForName.isEmpty());
-                        if (rConstraint.mnFor != XML_ch
-                            || rConstraint.msForName != aCurrShape->getInternalName()
-                            || (!isUserVariable(rConstraint.mnRefType) && !bOwnAcross)
-                            || (nUnit && nUnit != rConstraint.mnRefType))
-                            continue;
-                        const double fFactor(rConstraint.mfFactor);
-                        if (rConstraint.mnType == nAxisType && fFactor > 0.0)
+                        for (const Constraint& rConstraint : rConstraints)
                         {
-                            oAlongOfUnit = fFactor;
-                            nUnit = rConstraint.mnRefType;
-                        }
-                        else if (rConstraint.mnType == nCrossType && fFactor > 0.0)
-                        {
-                            oAcrossOfUnit = fFactor;
-                            nUnit = rConstraint.mnRefType;
+                            const bool bOwnAcross(rConstraint.mnRefType == nCrossType
+                                                  && rConstraint.mnRefFor == XML_self
+                                                  && rConstraint.msRefForName.isEmpty());
+                            const bool bFor(
+                                bByName
+                                    ? rConstraint.msForName == aCurrShape->getInternalName()
+                                    : (rConstraint.msForName.isEmpty()
+                                       && rConstraint.mnPointType == XML_node
+                                       && aCurrShape->getDataNodeType() == XML_node));
+                            if (rConstraint.mnFor != XML_ch || !bFor
+                                || (!isUserVariable(rConstraint.mnRefType) && !bOwnAcross)
+                                || (nUnit && nUnit != rConstraint.mnRefType))
+                                continue;
+                            const double fFactor(rConstraint.mfFactor);
+                            if (rConstraint.mnType == nAxisType && fFactor > 0.0
+                                && (bByName || !oAlongOfUnit))
+                            {
+                                oAlongOfUnit = fFactor;
+                                nUnit = rConstraint.mnRefType;
+                            }
+                            else if (rConstraint.mnType == nCrossType && fFactor > 0.0
+                                     && (bByName || !oAcrossOfUnit))
+                            {
+                                oAcrossOfUnit = fFactor;
+                                nUnit = rConstraint.mnRefType;
+                            }
                         }
                     }
                     if (oAlongOfUnit && oAcrossOfUnit)
