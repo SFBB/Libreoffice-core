@@ -141,8 +141,9 @@ EXPAT_TARBALL := expat-2.11.0.tar.xz
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
-FIREBIRD_SHA256SUM := dce3f26c0f015b3c40f36085f8cc21de58dd568e0f347fdd0fcc7942deda8cff
-FIREBIRD_TARBALL := Firebird-3.0.14.33856-0.tar.bz2
+FIREBIRD_SHA256SUM := 7eeecfaf04e1966db5af16299cf8a9c21c510b4aa4a1f2fc1d36100713097e3c
+FIREBIRD_VERSION := 3.0.15
+FIREBIRD_TARBALL := Firebird-$(FIREBIRD_VERSION).33940-0.tar.bz2
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
@@ -380,8 +381,8 @@ LIBJPEG_TURBO_TARBALL := libjpeg-turbo-3.2.2.tar.gz
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
-LANGTAGREG_SHA256SUM := 18ba9b22d60e040808fba7d8ca33a0467bdf6927f165f86e5d34f3dcc463c702
-LANGTAGREG_TARBALL := language-subtag-registry-2026-12-19.tar.bz2
+LANGTAGREG_SHA256SUM := 30890776a1a26fd755f6bf248766ec93debfc9958fa6ac9d54cf28b1530ad348
+LANGTAGREG_TARBALL := language-subtag-registry-2026-12-29.tar.bz2
 # three static lines
 # so that git cherry-pick
 # will not run into conflicts
